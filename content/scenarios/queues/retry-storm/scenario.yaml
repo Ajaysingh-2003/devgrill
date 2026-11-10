@@ -58,7 +58,7 @@ load:
   vus: 30
   params:
     HOT_KEYS: "1042,1043,2210,77,9001"
-    ORDER_SHARE: "0.03"
+    ORDER_SHARE: "0.015"
 
 deploy_history:
   - message: "worker: log order ids on retries"
