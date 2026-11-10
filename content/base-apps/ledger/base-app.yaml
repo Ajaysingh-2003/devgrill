@@ -24,6 +24,9 @@ services:
     sql: { user: ledger, database: ledger }
     cpus: 1.0
     memory_mb: 512
+    # The entrypoint starts as root, fixes the data folder's owner and drops to postgres.
+    caps: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    disk_mb: 2048
 
   api:
     build: api
@@ -64,6 +67,7 @@ services:
     depends_on: [postgres-db]
     cpus: 0.25
     memory_mb: 64
+    read_only: true
 
   tools:
     build: tools
@@ -78,6 +82,10 @@ services:
     depends_on: [api]
     cpus: 1.0
     memory_mb: 512
+    # Root, but with no capabilities and a read-only system: only these in-memory folders
+    # can be written, so filling one ends in "no space left", not a full disk.
+    read_only: true
+    writable: { /workspace: 192, /tmp: 96, /root: 16 }
 
 slo:
   p99_latency_ms: 500

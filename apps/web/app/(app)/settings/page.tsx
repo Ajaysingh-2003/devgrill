@@ -10,6 +10,7 @@ import { EmailSettings } from "./email-settings";
 import { LeaveSettings } from "./leave-settings";
 import { ProModeSwitch } from "./pro-mode-switch";
 import { PublicProfileSwitch } from "./public-profile-switch";
+import { YourData } from "./your-data";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -98,6 +99,25 @@ async function Preferences() {
           </p>
         </div>
         <LeaveSettings initial={leave.days} today={today} />
+      </section>
+      <section
+        id="your-data"
+        aria-labelledby="your-data-title"
+        className="flex flex-col gap-3 rounded-md border border-border bg-surface p-5"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="your-data-title" className="text-body font-semibold text-fg">
+            Your data
+          </h2>
+          <p className="text-body text-fg-muted">
+            What DevGrill keeps and for how long is in the{" "}
+            <a href="/privacy" className="text-brand-text underline underline-offset-2">
+              privacy notice
+            </a>
+            .
+          </p>
+        </div>
+        <YourData handle={me.handle} />
       </section>
     </>
   );

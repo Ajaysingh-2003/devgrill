@@ -28,6 +28,9 @@ services:
     sql: { user: shopkart, database: shopkart }
     cpus: 1.0
     memory_mb: 768
+    # The entrypoint starts as root, fixes the data folder's owner and drops to postgres.
+    caps: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    disk_mb: 2048
 
   # A read replica, in another region: the same image as the primary (identical data) started
   # as a standby, streaming over postgres-repl. It is the disaster-recovery copy, so it applies
@@ -46,6 +49,9 @@ services:
     depends_on: [toxiproxy]
     cpus: 0.5
     memory_mb: 512
+    # The entrypoint starts as root, fixes the data folder's owner and drops to postgres.
+    caps: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    disk_mb: 2048
 
   redis-db:
     # One Valkey for the product cache, sessions and the orders queue. volatile-lru: when it is
@@ -67,6 +73,9 @@ services:
     cache: true
     cpus: 0.5
     memory_mb: 320
+    # The entrypoint chowns /data (in memory) and drops to the valkey user.
+    caps: [CHOWN, SETGID, SETUID]
+    read_only: true
 
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.13.0
@@ -82,6 +91,7 @@ services:
     depends_on: [postgres-db, redis-db]
     cpus: 0.5
     memory_mb: 128
+    disk_mb: 32
 
   # The payment provider: someone else's service (the player can call it, not change it).
   # Port 8081 is the sandbox's control panel for faults and probes.
@@ -93,6 +103,8 @@ services:
     metrics_port: 8080
     cpus: 0.5
     memory_mb: 128
+    read_only: true
+    writable: { /tmp: 16 }
 
   api:
     build: api
@@ -137,6 +149,7 @@ services:
     depends_on: [postgres-db]
     cpus: 0.25
     memory_mb: 64
+    read_only: true
 
   redis-exporter:
     image: oliver006/redis_exporter:v1.94.0
@@ -147,6 +160,7 @@ services:
     depends_on: [redis-db]
     cpus: 0.25
     memory_mb: 64
+    read_only: true
 
   tools:
     build: tools
@@ -161,6 +175,10 @@ services:
     depends_on: [api]
     cpus: 1.0
     memory_mb: 512
+    # Root, but with no capabilities and a read-only system: only these in-memory folders
+    # can be written, so filling one ends in "no space left", not a full disk.
+    read_only: true
+    writable: { /workspace: 192, /tmp: 96, /root: 16 }
 
 slo:
   p99_latency_ms: 500

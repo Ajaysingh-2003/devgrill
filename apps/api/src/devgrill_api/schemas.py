@@ -699,6 +699,19 @@ class ProfileHookOut(Model):
     created: bool
 
 
+class UserDeleteIn(Input):
+    """Sent by the web app's Better Auth hook just before it deletes the sign-in (ADR 022)."""
+
+    user_id: uuid.UUID
+
+
+class UserDeleteOut(Model):
+    profile_deleted: bool
+    attempts: int
+    recordings: int
+    recordings_failed: int
+
+
 # ------------------------------------------------------------------------- admin: AI (phase 6)
 
 

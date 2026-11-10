@@ -237,6 +237,19 @@ async def test_abandon(env):
     assert [t.outcome for t in fakes.teardowns] == ["abandoned"]
 
 
+async def test_a_resource_limit_ends_the_attempt_with_its_reason(env):
+    fakes = Fakes()
+    reason = "The api service wrote 300 MB to disk, more than its 256 MB limit, so ..."
+
+    async def fill(handle):
+        await env.sleep(timedelta(minutes=2))
+        await handle.signal("limit", reason)
+
+    assert await run(env, fakes, lifecycle_input(), fill) == "failed"
+    assert [(t.outcome, t.reason) for t in fakes.teardowns] == [("failed", reason)]
+    assert fakes.lifetime < timedelta(minutes=3)
+
+
 async def test_reset_is_limited_and_keeps_the_deadline(env):
     fakes = Fakes()
 

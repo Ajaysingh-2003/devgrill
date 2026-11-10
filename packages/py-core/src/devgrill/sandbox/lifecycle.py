@@ -43,6 +43,23 @@ def samples_key(attempt_id: str) -> str:
 SAMPLE_EVERY_S = 2.0
 HISTORY_SAMPLES = 900
 SIGNAL_HEALTH = "health"
+#: The monitor found the sandbox over a resource limit: the attempt ends (reason attached).
+SIGNAL_LIMIT = "limit"
+#: The disk check runs every DISK_EVERY samples (4 s).
+DISK_EVERY = 2
+
+
+def over_disk(used: dict[str, int], budgets_mb: dict[str, int]) -> str | None:
+    """The reason to stop the sandbox if a service wrote more than its budget, else None."""
+    for service, size in sorted(used.items()):
+        budget = budgets_mb.get(service)
+        if budget is not None and size > budget * 1024 * 1024:
+            # Shown to the player as is (the workspace's ended overlay).
+            return (
+                f"The {service} service wrote {size / 2**20:.0f} MB to disk, more than its"
+                f" {budget} MB limit, so your practice system was stopped"
+            )
+    return None
 
 
 @dataclass(slots=True)

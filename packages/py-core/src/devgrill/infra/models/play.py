@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    DateTime,
     Float,
     Identity,
     Index,
@@ -106,14 +108,24 @@ class SandboxSession(Base):
 
 
 class AttemptEvent(Base):
-    """The investigation trail. High volume: bigint identity key, partitioned in phase 8."""
+    """The investigation trail. High volume: a bigint identity key, and partitioned by month
+    on `ts` (ADR 021): old months are dropped whole, and a month's index stays small.
+
+    Postgres needs the partition key in the primary key, hence (id, ts). Ids still rise in
+    insert order across partitions (one identity), which SSE resumption relies on.
+    """
 
     __tablename__ = "attempt_events"
-    __table_args__ = (Index("ix_attempt_events_attempt_id_ts", "attempt_id", "ts"),)
+    __table_args__ = (
+        Index("ix_attempt_events_attempt_id_ts", "attempt_id", "ts"),
+        {"postgresql_partition_by": "RANGE (ts)"},
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     attempt_id: Mapped[uuid.UUID] = mapped_column(fk("attempts.id"))
-    ts: Mapped[CreatedAt]
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), primary_key=True
+    )
     type: Mapped[str] = mapped_column(Text)
     payload: Mapped[JsonObject]
 

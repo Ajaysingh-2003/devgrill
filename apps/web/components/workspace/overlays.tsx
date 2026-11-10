@@ -76,6 +76,8 @@ const ENDINGS: Record<string, { title: string; body: string }> = {
     title: "Your practice system stopped working",
     body: "Something on our side went wrong, not your fix.",
   },
+  // Over a resource limit: the body is the worker's reason, which names the limit.
+  limited: { title: "Your practice system was stopped", body: "" },
 };
 
 export function EndedOverlay({ briefingHref }: { briefingHref: string }) {
@@ -89,11 +91,15 @@ export function EndedOverlay({ briefingHref }: { briefingHref: string }) {
     if (ended) heading.current?.focus();
   }, [ended]);
   if (!ended) return null;
-  const ending = ENDINGS[state] ?? ENDINGS.failed!;
+  // A resource limit (disk) stopped it: the worker's reason says what, in the player's words.
+  const limited = state === "failed" && /MB limit/.test(endedReason ?? "");
+  const ending = ENDINGS[limited ? "limited" : state] ?? ENDINGS.failed!;
   const body =
     state === "expired" && endedReason === "idle timeout"
       ? "Nothing happened for a while, so your practice system shut down to save resources."
-      : ending.body;
+      : limited
+        ? `${endedReason}.`
+        : ending.body;
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-canvas/95 px-6">
       <section

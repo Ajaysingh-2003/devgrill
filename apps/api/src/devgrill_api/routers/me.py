@@ -7,9 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 
 from devgrill.domain.enums import StreakMode
 from devgrill.domain.streaks import DEFAULT_TIMEZONE
+from devgrill.infra import privacy
 from devgrill.infra.mail import verify_pause_token
 from devgrill.infra.models import Profile
 from devgrill.infra.repositories import catalog, profiles, progress
@@ -92,6 +94,27 @@ async def patch_me(body: MePatch, user: User, session: SessionDep) -> Me:
     await session.flush()
     await session.refresh(profile)
     return _me(profile)
+
+
+@router.get(
+    "/me/export",
+    response_class=JSONResponse,
+    responses={200: {"description": "Everything stored about you, as one JSON file"}},
+    dependencies=[Depends(rate_limit("export", limit=5, window_s=3600))],
+)
+async def export_me(user: User, session: SessionDep) -> JSONResponse:
+    """Download your data (ADR 022): every row that belongs to you, table by table."""
+    data = await privacy.export(session, user.profile.user_id)
+    stamp = datetime.now(UTC).strftime("%Y%m%d")
+    return JSONResponse(
+        data,
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="devgrill-{user.profile.handle}-{stamp}.json"'
+            ),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 async def _ratings(session: SessionDep, user_id: uuid.UUID) -> list[TrackRating]:

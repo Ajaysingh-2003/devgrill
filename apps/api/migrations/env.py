@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import devgrill.infra.models  # noqa: F401  (registers every table on Base.metadata)
 from devgrill.config import get_settings
+from devgrill.infra import partitions
 from devgrill.infra.db import APP_SCHEMA, Base
 
 config = context.config
@@ -22,10 +23,18 @@ config.set_main_option("sqlalchemy.url", get_settings().database_url)
 target_metadata = Base.metadata
 
 
+def _partition(table_name: str | None) -> bool:
+    """attempt_events' monthly partitions (ADR 021): made by the migration and the daily
+    maintenance job, never by the models."""
+    return bool(table_name) and table_name.startswith(f"{partitions.TABLE}_")
+
+
 def include_object(obj, name, type_, reflected, compare_to):  # type: ignore[no-untyped-def]
     # Never autogenerate changes for tables outside our schema (e.g. Better Auth's `auth`).
     if type_ == "table":
-        return obj.schema == APP_SCHEMA
+        return obj.schema == APP_SCHEMA and not _partition(name)
+    if type_ == "index" and reflected and compare_to is None:
+        return not _partition(getattr(obj.table, "name", None))
     return True
 
 

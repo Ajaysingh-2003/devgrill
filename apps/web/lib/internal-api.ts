@@ -43,3 +43,12 @@ export async function syncProfile(user: HookUser & { githubLogin?: string | null
     console.warn("profile sync failed", error);
   }
 }
+
+/**
+ * Erase everything DevGrill holds about a user (ADR 022), before Better Auth deletes the
+ * sign-in. Throws when the API can't: the sign-in then stays, so deleting can be tried again.
+ */
+export async function deleteAppData(userId: string): Promise<void> {
+  const res = await callInternal("/internal/users/delete", { user_id: userId });
+  if (!res.ok) throw new Error(`deleting app data failed: ${res.status}`);
+}

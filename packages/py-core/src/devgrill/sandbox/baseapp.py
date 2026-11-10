@@ -24,6 +24,13 @@ def _absolute_path(value: str) -> str:
 
 ContainerPath = Annotated[str, AfterValidator(_absolute_path)]
 
+#: The capabilities a sandbox service may ask for (Phase 8 hardening). Every container starts
+#: with none; these are the ones images that start as root and then switch user need (the
+#: Postgres and Valkey entrypoints chown their data and drop to their own user). Anything
+#: that reaches the kernel or the network stack (SYS_ADMIN, NET_ADMIN, NET_RAW, SYS_PTRACE,
+#: MKNOD...) can't be asked for at all.
+Capability = Literal["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+
 
 class SourceSpec(_Strict):
     """A patchable service: its build folder is a git repo in the shell (/workspace/<service>);
@@ -82,6 +89,15 @@ class ServiceSpec(_Strict):
     #: Started only in scenarios that ask for it (`services:` in scenario.yaml), e.g. a read
     #: replica: every other sandbox of the app boots without it.
     optional: bool = False
+    #: Linux capabilities it keeps; all others are dropped (default: none at all).
+    caps: list[Capability] = Field(default_factory=list)
+    #: A read-only root filesystem. Only the `writable` paths (in-memory, size in MiB) and the
+    #: image's declared volumes can be written, so filling them ends in "no space left".
+    read_only: bool = False
+    writable: dict[ContainerPath, int] = Field(default_factory=dict)
+    #: What it may write to its own filesystem layer (a writable root) before the sandbox is
+    #: stopped. Docker Desktop can't cap a layer, so the monitor measures it (Phase 8).
+    disk_mb: int = Field(ge=16, le=4096, default=256)
 
     @model_validator(mode="after")
     def _image_or_build(self) -> ServiceSpec:
@@ -89,6 +105,14 @@ class ServiceSpec(_Strict):
             raise ValueError("a service has exactly one of: image, build, image_from")
         if self.source and not self.build:
             raise ValueError("a patchable service (source) must be built from a folder")
+        if self.writable and not self.read_only:
+            raise ValueError("writable paths are for read-only services")
+        if any(not 1 <= mb <= 1024 for mb in self.writable.values()):
+            raise ValueError("a writable path is 1 to 1024 MiB")
+        if self.read_only and (self.files or self.source):
+            # Docker refuses to copy into a read-only container before it starts, and a
+            # deploy's new code would vanish with the in-memory filesystem on restart.
+            raise ValueError("a read-only service can't have files or be patchable")
         return self
 
     @property

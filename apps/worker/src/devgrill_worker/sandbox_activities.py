@@ -43,13 +43,16 @@ from devgrill.sandbox.compose import ComposeDriver, project_name
 from devgrill.sandbox.content import Bundle, load_approaches, load_bundle
 from devgrill.sandbox.driver import SandboxError, SandboxHandle, SandboxSpec
 from devgrill.sandbox.lifecycle import (
+    DISK_EVERY,
     HISTORY_SAMPLES,
     SAMPLE_EVERY_S,
     SIGNAL_HEALTH,
+    SIGNAL_LIMIT,
     LaterFault,
     LifecycleInput,
     Provisioned,
     TimedBeat,
+    over_disk,
     samples_key,
     telemetry_channel,
     workflow_id,
@@ -393,9 +396,14 @@ class SandboxActivities:
         window: deque[Scrape] = deque(maxlen=WINDOW_SAMPLES + 1)
         workflow = activity.client().get_workflow_handle(workflow_id(inp.attempt_id))
         key, channel = samples_key(inp.attempt_id), telemetry_channel(inp.attempt_id)
+        budgets = {name: svc.disk_mb for name, svc in bundle.base_app.services.items()}
+        samples = 0
         while True:
             started = time.monotonic()
             activity.heartbeat()
+            samples += 1
+            if samples % DISK_EVERY == 0 and await self._over_disk(inp, handle, budgets, workflow):
+                return  # the workflow ends the attempt; nothing left to watch
             try:
                 snapshot = await self.driver.metrics(handle, bundle)
             except (SandboxError, OSError) as exc:  # a reset or restart in progress
@@ -428,6 +436,24 @@ class SandboxActivities:
                     )
                     await workflow.signal(SIGNAL_HEALTH, change)
             await asyncio.sleep(max(0.0, SAMPLE_EVERY_S - (time.monotonic() - started)))
+
+    async def _over_disk(
+        self, inp: LifecycleInput, handle: SandboxHandle, budgets: dict[str, int], workflow: Any
+    ) -> bool:
+        """Docker Desktop can't cap what a container writes to its own layer, so it is
+        measured here: a service over its budget stops the sandbox (Phase 8, disk fill)."""
+        try:
+            used = await self.driver.disk_usage(handle)
+        except (SandboxError, OSError) as exc:
+            log.info("monitor.disk_check_failed", attempt_id=inp.attempt_id, error=str(exc)[:200])
+            return False
+        reason = over_disk(used, budgets)
+        if reason is None:
+            return False
+        log.warning("sandbox.over_disk", attempt_id=inp.attempt_id, reason=reason)
+        await self._event(inp.attempt_id, "sandbox", {"action": "limit", "reason": reason})
+        await workflow.signal(SIGNAL_LIMIT, reason)
+        return True
 
     # ------------------------------------------------------------------- verify (ADR 015)
 

@@ -105,3 +105,9 @@ class ObjectStore:
         if res.status_code != 200:
             raise ObjectStoreError(f"get {key}: {res.status_code}")
         return res.content
+
+    async def delete(self, key: str) -> None:
+        """Remove an object; one already gone counts as removed (S3 answers 204 either way)."""
+        res = await self._request("DELETE", f"/{self.bucket}/{key}")
+        if res.status_code not in (200, 204, 404):
+            raise ObjectStoreError(f"delete {key}: {res.status_code} {res.text[:200]}")

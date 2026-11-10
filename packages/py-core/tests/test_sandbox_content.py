@@ -155,6 +155,53 @@ def test_base_app_needs_one_shell_and_no_cycles() -> None:
         BaseAppSpec.model_validate({**base, "services": cyclic})
 
 
+def test_hardening_rules_for_services() -> None:
+    """Phase 8: capabilities from a short safe list, writable paths only on a read-only
+    service, and no files or deploys into a read-only one."""
+    from devgrill.sandbox.baseapp import ServiceSpec
+
+    with pytest.raises(ValidationError):
+        ServiceSpec.model_validate({"image": "x", "caps": ["SYS_ADMIN"]})
+    with pytest.raises(ValidationError):
+        ServiceSpec.model_validate({"image": "x", "caps": ["NET_RAW"]})
+    with pytest.raises(ValidationError, match="read-only services"):
+        ServiceSpec.model_validate({"image": "x", "writable": {"/tmp": 16}})
+    with pytest.raises(ValidationError, match="read-only service can't"):
+        ServiceSpec.model_validate({"image": "x", "read_only": True, "files": {"/a": "b"}})
+    with pytest.raises(ValidationError, match="1 to 1024"):
+        ServiceSpec.model_validate({"image": "x", "read_only": True, "writable": {"/tmp": 0}})
+    assert ServiceSpec.model_validate({"image": "x"}).caps == []
+
+
+@pytest.mark.parametrize("slug", ["shopkart", "ledger"])
+def test_the_shipped_shells_are_locked_down(slug: str) -> None:
+    from devgrill.sandbox.baseapp import load_base_app
+
+    _, app = load_base_app(CONTENT, slug)
+    shell = app.services[app.shell_service]
+    assert shell.caps == [] and shell.read_only and "/workspace" in shell.writable
+    # Only images that start as root and drop to their own user keep any capability.
+    assert {n for n, s in app.services.items() if s.caps} <= {
+        "postgres-db",
+        "postgres-replica",
+        "redis-db",
+    }
+
+
+def test_disk_over_budget_names_the_service() -> None:
+    from devgrill.sandbox.lifecycle import over_disk
+
+    mib = 1024 * 1024
+    assert (
+        over_disk({"api": 100 * mib, "postgres-db": 900 * mib}, {"api": 256, "postgres-db": 2048})
+        is None
+    )
+    reason = over_disk({"api": 300 * mib}, {"api": 256})
+    assert reason is not None and reason.startswith("The api service wrote 300 MB")
+    assert "256 MB limit" in reason
+    assert over_disk({"unknown": 10_000 * mib}, {"api": 256}) is None
+
+
 def test_optional_services_run_only_where_a_scenario_selects_them() -> None:
     base = {
         "schema": "devgrill/base-app@1",

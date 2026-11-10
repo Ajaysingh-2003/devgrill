@@ -32,6 +32,7 @@ with workflow.unsafe.imports_passed_through():
         SIGNAL_ABANDON,
         SIGNAL_EXTEND,
         SIGNAL_HEALTH,
+        SIGNAL_LIMIT,
         SIGNAL_RESET,
         SIGNAL_TOUCH,
         SIGNAL_VERIFY,
@@ -92,6 +93,7 @@ class SandboxLifecycle:
         self._resets_used = 0
         self._verify_runs = 0
         self._reason = ""
+        self._limit: str | None = None
 
     # ----------------------------------------------------------------- signals, query
 
@@ -118,6 +120,10 @@ class SandboxLifecycle:
     @workflow.signal(name=SIGNAL_HEALTH)
     def health(self, healthy: bool) -> None:
         self._health.append(healthy)
+
+    @workflow.signal(name=SIGNAL_LIMIT)
+    def limit(self, reason: str) -> None:
+        self._limit = reason
 
     @workflow.query(name=QUERY_STATUS)
     def status(self) -> LifecycleStatus:
@@ -240,6 +246,7 @@ class SandboxLifecycle:
                         or self._touched
                         or self._extend_requests > 0
                         or bool(self._health)
+                        or self._limit is not None
                     ),
                     timeout=max(min(due) - now, timedelta(0)),
                 )
@@ -248,6 +255,9 @@ class SandboxLifecycle:
             if self._abandon:
                 self._reason = "abandoned by the player"
                 return "abandoned"
+            if self._limit is not None:
+                self._reason = self._limit
+                return "failed"
             if self._touched:
                 self._touched = False
                 idle_deadline = now + idle

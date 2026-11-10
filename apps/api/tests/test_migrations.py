@@ -148,3 +148,71 @@ async def test_handles_are_case_insensitive_and_validated(db_session: AsyncSessi
     db_session.add(Profile(user_id=uuid.uuid4(), handle="-bad", display_name="Bad"))
     with pytest.raises(IntegrityError, match="ck_profiles_handle_format"):
         await db_session.flush()
+
+
+async def _attempt(session: AsyncSession) -> uuid.UUID:
+    from sqlalchemy import select
+
+    from devgrill.infra.models import ScenarioVersion
+
+    version = await session.scalar(select(ScenarioVersion.id).limit(1))
+    attempt = Attempt(
+        guest_token_hash=uuid.uuid4().hex,
+        scenario_version_id=version,
+        mode=AttemptMode.GUIDED,
+        state=AttemptState.ABANDONED,
+    )
+    session.add(attempt)
+    await session.commit()
+    return attempt.id
+
+
+async def test_attempt_events_are_partitioned_by_month(seeded: AsyncSession) -> None:
+    """ADR 021: rows land in their month; one outside every month waits in the default
+    partition and moves into its month when the job makes it; ids keep rising."""
+    from datetime import UTC, datetime
+
+    from devgrill.infra import partitions
+    from devgrill.infra.models import AttemptEvent
+    from devgrill.infra.repositories import attempts
+
+    db_session = seeded
+    attempt_id = await _attempt(db_session)
+    first = await attempts.add_event(db_session, attempt_id, "action", {"n": 1})
+    far = datetime(2031, 5, 17, tzinfo=UTC)
+    db_session.add(AttemptEvent(attempt_id=attempt_id, ts=far, type="action", payload={"n": 2}))
+    await db_session.commit()
+    second = await attempts.add_event(db_session, attempt_id, "action", {"n": 3})
+    await db_session.commit()
+    assert first.id < second.id
+
+    where = text(
+        "SELECT tableoid::regclass::text, (payload->>'n')::int FROM app.attempt_events"
+        " WHERE attempt_id = :a ORDER BY id"
+    )
+    rows = (await db_session.execute(where, {"a": attempt_id})).all()
+    this_month = partitions.Month.of(datetime.now(UTC)).name
+    assert [r[0] for r in rows] == [
+        f"app.{this_month}",
+        "app.attempt_events_default",
+        f"app.{this_month}",
+    ]
+
+    made = await partitions.ensure(db_session, now=far)
+    await db_session.commit()
+    assert "attempt_events_p2031_05" in made
+    rows = (await db_session.execute(where, {"a": attempt_id})).all()
+    assert rows[1] == ("app.attempt_events_p2031_05", 2)
+    # The SSE stream reads in id order across partitions.
+    events = await attempts.events_after(db_session, attempt_id, 0)
+    assert [e.payload["n"] for e in events] == [1, 2, 3]
+
+    dropped = await partitions.drop_before(db_session, datetime(2031, 6, 1, tzinfo=UTC))
+    await db_session.commit()
+    assert this_month in dropped and "attempt_events_p2031_05" in dropped
+    assert "attempt_events_p2031_06" not in dropped
+    rows = (await db_session.execute(where, {"a": attempt_id})).all()
+    assert rows == []
+    # Leave the partitions as the migration made them for the tests that follow.
+    await partitions.ensure(db_session)
+    await db_session.commit()

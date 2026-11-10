@@ -63,6 +63,8 @@ PIDS_LIMIT = 256
 SHELL_PIDS_LIMIT = 512
 PROBE_CPUS = 1.0
 PROBE_MEMORY_MB = 512
+#: oom_score_adj for every sandbox process: well above the platform's 0.
+SANDBOX_OOM_SCORE = 500
 _STAGE = "/tmp/devgrill"  # scratch dir inside containers for scripts and patches
 _COMMIT = 'git add -A && git commit -q -m "$MSG"'
 #: The commit that is deployed, per patchable service repo.
@@ -200,6 +202,42 @@ class ComposeDriver:
                 raise SandboxError(f"{service} is not running in {handle.ref}") from exc
             raise
 
+    async def _run_raw(
+        self,
+        container: DockerContainer,
+        argv: list[str],
+        *,
+        timeout_s: float = 60,
+        env: dict[str, str] | None = None,
+        workdir: str | None = None,
+        stdin: bytes | None = None,
+    ) -> tuple[int, bytes, bytes]:
+        """Run a process to the end: its exit code (124 on timeout), stdout and stderr bytes."""
+        execution = await container.exec(
+            argv, environment=env, workdir=workdir, stdin=stdin is not None
+        )
+        out, err = bytearray(), bytearray()
+
+        async def pump() -> None:
+            async with execution.start(detach=False) as stream:
+                if stdin is not None:
+                    await stream.write_in(stdin)
+                while (message := await stream.read_out()) is not None:
+                    (out if message.stream == 1 else err).extend(message.data)
+
+        try:
+            await asyncio.wait_for(pump(), timeout_s)
+        except TimeoutError:
+            return 124, bytes(out), bytes(err) + b"\n[timed out]"
+        code: int | None = None
+        for _ in range(20):  # the exit code lands a moment after the stream closes
+            info = await execution.inspect()
+            if not info.get("Running"):
+                code = info.get("ExitCode")
+                break
+            await asyncio.sleep(0.05)
+        return -1 if code is None else code, bytes(out), bytes(err)
+
     async def _run(
         self,
         container: DockerContainer,
@@ -209,30 +247,10 @@ class ComposeDriver:
         env: dict[str, str] | None = None,
         workdir: str | None = None,
     ) -> ExecResult:
-        execution = await container.exec(argv, environment=env, workdir=workdir)
-        out, err = bytearray(), bytearray()
-
-        async def pump() -> None:
-            async with execution.start(detach=False) as stream:
-                while (message := await stream.read_out()) is not None:
-                    (out if message.stream == 1 else err).extend(message.data)
-
-        try:
-            await asyncio.wait_for(pump(), timeout_s)
-        except TimeoutError:
-            return ExecResult(
-                124, out.decode(errors="replace"), err.decode(errors="replace") + "\n[timed out]"
-            )
-        code: int | None = None
-        for _ in range(20):  # the exit code lands a moment after the stream closes
-            info = await execution.inspect()
-            if not info.get("Running"):
-                code = info.get("ExitCode")
-                break
-            await asyncio.sleep(0.05)
-        return ExecResult(
-            -1 if code is None else code, out.decode(errors="replace"), err.decode(errors="replace")
+        code, out, err = await self._run_raw(
+            container, argv, timeout_s=timeout_s, env=env, workdir=workdir
         )
+        return ExecResult(code, out.decode(errors="replace"), err.decode(errors="replace"))
 
     async def _run_detached(self, container: DockerContainer, argv: list[str]) -> None:
         execution = await container.exec(argv)
@@ -241,10 +259,36 @@ class ComposeDriver:
     async def _put(
         self, container: DockerContainer, files: dict[str, bytes], *, mode: int = 0o644
     ) -> None:
-        """Copy files into a container (created or running). Paths are absolute."""
-        await container.put_archive(
-            "/", _tar({k.lstrip("/"): v for k, v in files.items()}, mode=mode)
+        """Copy files into a running container. Paths are absolute.
+
+        `tar` inside the container unpacks them, not Docker's archive API: that one refuses a
+        read-only container even where it has writable in-memory paths. `head -c` hands tar
+        exactly the archive, so it ends without waiting for an end of input.
+        """
+        archive = _tar({k.lstrip("/"): v for k, v in files.items()}, mode=mode)
+        code, _, err = await self._run_raw(
+            container,
+            ["sh", "-c", f"head -c {len(archive)} | tar -x -o -C / -f -"],
+            stdin=archive,
+            timeout_s=120,
         )
+        if code != 0:
+            raise SandboxError(f"copying files in failed ({code}): {err.decode(errors='replace')}")
+
+    async def _put_before_start(self, container: DockerContainer, files: dict[str, bytes]) -> None:
+        """Copy files into a created container, before its process (and any tar) exists."""
+        await container.put_archive("/", _tar({k.lstrip("/"): v for k, v in files.items()}))
+
+    async def _get(self, container: DockerContainer, path: str) -> tarfile.TarFile:
+        """A tar of `path` (a file or a folder) from a running container, rooted at its name,
+        as Docker's archive API gives it."""
+        p = PurePosixPath(path)
+        code, out, err = await self._run_raw(
+            container, ["tar", "-c", "-C", str(p.parent), "-f", "-", p.name], timeout_s=120
+        )
+        if code != 0:
+            raise SandboxError(f"reading {path} failed ({code}): {err.decode(errors='replace')}")
+        return tarfile.open(fileobj=io.BytesIO(out))
 
     async def _must(
         self, container: DockerContainer, argv: list[str], what: str, **kw: Any
@@ -349,12 +393,31 @@ class ComposeDriver:
         if standard.is_dir():
             files |= _folder_files(standard, "probe/verify/base")
         if files:
-            await self._put(container, files)
+            await self._put_before_start(container, files)
         await container.start()
 
     def _host_config(
-        self, handle: SandboxHandle, cpus: float, memory_mb: int, pids: int, tmpfs: dict[str, str]
+        self,
+        handle: SandboxHandle,
+        cpus: float,
+        memory_mb: int,
+        pids: int,
+        tmpfs: dict[str, str],
+        *,
+        caps: list[str] | None = None,
+        read_only: bool = False,
+        file_mb: int | None = None,
     ) -> dict[str, Any]:
+        """Limits and isolation for one sandbox container (PLAN §12.2, Phase 8).
+
+        Nothing from the host is mounted (no binds, no Docker socket), no capability is kept
+        that a service didn't ask for, and setuid binaries can't raise privileges.
+        """
+        # No single file can outgrow the service's disk budget (RLIMIT_FSIZE, in bytes): the
+        # one-big-file fill stops at once, before the monitor's disk check comes round.
+        limits = (
+            [{"Name": "fsize", "Soft": file_mb * _MIB, "Hard": file_mb * _MIB}] if file_mb else []
+        )
         return {
             "NetworkMode": self._network(handle),
             "NanoCpus": int(cpus * _SEC),
@@ -362,8 +425,19 @@ class ComposeDriver:
             "MemorySwap": memory_mb * _MIB,  # no swap: a leak ends in an OOM kill, as in prod
             "PidsLimit": pids,
             "Tmpfs": tmpfs,
-            "CapDrop": ["NET_RAW"],
+            "ReadonlyRootfs": read_only,
+            "Ulimits": limits,
+            "CapDrop": ["ALL"],
+            "CapAdd": sorted(caps or []),
             "SecurityOpt": ["no-new-privileges"],
+            "Privileged": False,
+            "Binds": [],
+            "Mounts": [],
+            "IpcMode": "private",
+            "CgroupnsMode": "private",
+            # Under memory pressure on the machine, the kernel kills sandbox processes first,
+            # never the platform's.
+            "OomScoreAdj": SANDBOX_OOM_SCORE,
             "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "2"}},
             # Crashed and OOM-killed services come back, like under any orchestrator.
             "RestartPolicy": {"Name": "on-failure", "MaximumRetryCount": 0},
@@ -383,6 +457,12 @@ class ComposeDriver:
         volumes = (info.get("Config") or {}).get("Volumes") or {}
         size = min(svc.memory_mb // 2, 256)
         tmpfs = {path: f"size={size}m" for path in volumes}
+        # A read-only service's writable paths: in memory (counted against its memory limit),
+        # executable, like the folders they stand in for (the shell's /workspace and /tmp).
+        tmpfs |= {
+            path: f"rw,exec,nosuid,nodev,size={mb}m,mode={'1777' if path == '/tmp' else '0755'}"
+            for path, mb in svc.writable.items()
+        }
         env = dict(svc.env) | (env_overrides or {})
         if svc.shell:
             env |= {
@@ -401,6 +481,9 @@ class ComposeDriver:
                 svc.memory_mb,
                 SHELL_PIDS_LIMIT if svc.shell else PIDS_LIMIT,
                 tmpfs,
+                caps=list(svc.caps),
+                read_only=svc.read_only,
+                file_mb=svc.disk_mb,
             ),
             "NetworkingConfig": {
                 "EndpointsConfig": {self._network(handle): {"Aliases": [name, *svc.aliases]}}
@@ -430,7 +513,7 @@ class ComposeDriver:
         config = await self._service_config(handle, spec, name, env_overrides)
         container = await self._docker.containers.create(config, name=f"{handle.ref}-{name}")
         if svc.files:
-            await self._put(
+            await self._put_before_start(
                 container,
                 {
                     dest: (spec.bundle.base_app_dir / src).read_bytes().replace(b"\r\n", b"\n")
@@ -862,7 +945,7 @@ class ComposeDriver:
         lines = prepared.stdout.splitlines()
         sha = lines[0].strip() if lines else ""
         dirty = ref is None and len(lines) > 1
-        archive = await shell.get_archive(f"{_STAGE}/deploy")
+        archive = await self._get(shell, f"{_STAGE}/deploy")
         files: dict[str, bytes] = {}
         for member in archive.getmembers():
             if not member.isfile():
@@ -1000,6 +1083,26 @@ class ComposeDriver:
             cpu_seconds=sum(cpu for cpu, _ in samples) / _SEC,
             memory_bytes=sum(memory for _, memory in samples),
         )
+
+    async def disk_usage(self, handle: SandboxHandle) -> dict[str, int]:
+        """Bytes each service has written to its own filesystem layer, measured by Docker.
+
+        In-memory paths don't count (they are capped by their size and the memory limit).
+        The probe isn't counted: it is the platform's, and nothing a player runs writes there.
+        """
+        found = await self._docker._query_json(
+            "containers/json",
+            params={
+                "all": "1",
+                "size": "1",
+                "filters": json.dumps({"label": [f"{LABEL_SANDBOX}={handle.ref}"]}),
+            },
+        )
+        return {
+            c["Labels"][LABEL_SERVICE]: int(c.get("SizeRw") or 0)
+            for c in found
+            if c["Labels"].get(LABEL_SERVICE) not in (None, PROBE)
+        }
 
     # ------------------------------------------------------------------- workspace (phase 4)
 
@@ -1140,19 +1243,20 @@ class ComposeDriver:
         rel = safe_repo_path(path)
         shell = await self._container(handle, bundle.base_app.shell_service)
         full = f"{self._patchable_repo(bundle, service)}/{rel}"
-        try:
-            archive = await shell.get_archive(full)
-        except DockerError as exc:
-            if exc.status == 404:
-                raise FileNotFoundError(rel) from exc
-            raise
-        member = next((m for m in archive.getmembers() if m.isfile()), None)
-        if member is None:
+        # The size is checked in the container, so a huge file never crosses the API.
+        script = (
+            '[ -f "$1" ] || exit 44; '
+            f'[ "$(stat -c %s "$1")" -le {MAX_FILE_BYTES} ] || exit 45; '
+            'exec cat "$1"'
+        )
+        code, out, err = await self._run_raw(shell, ["sh", "-c", script, "sh", full])
+        if code == 44:
             raise FileNotFoundError(rel)
-        if member.size > MAX_FILE_BYTES:
+        if code == 45:
             raise SandboxError(f"{rel} is larger than {MAX_FILE_BYTES // 1024} KB")
-        extracted = archive.extractfile(member)
-        return extracted.read() if extracted is not None else b""
+        if code != 0:
+            raise SandboxError(f"reading {rel} failed ({code}): {err.decode(errors='replace')}")
+        return out
 
     async def write_file(
         self, handle: SandboxHandle, bundle: Bundle, service: str, path: str, data: bytes

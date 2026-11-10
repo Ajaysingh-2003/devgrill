@@ -26,6 +26,14 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-4 px-4 py-8 text-label text-fg-muted sm:px-6">
           <Wordmark className="text-fg-muted" />
           <p>Built for engineers who would rather practise the outage than live it.</p>
+          <nav aria-label="Legal" className="flex gap-4">
+            <Link href="/privacy" className="hover:text-fg">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-fg">
+              Terms
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

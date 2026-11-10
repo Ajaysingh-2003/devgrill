@@ -5,6 +5,8 @@
                                                takes over and the sandbox is still torn down
   uv run python scripts/attempt_e2e.py prewarm the Daily's pre-warmed pool (ADR 019): a cold
                                                start, then a warm one, played to a passing verify
+  uv run python scripts/attempt_e2e.py disk    code in the API writes 3 x 100 MB to its own layer;
+                                               the monitor stops the attempt (Phase 8)
 
 Starts its own API (port 8765) and worker processes on the dev database (`just deps-up`,
 migrated and seeded). Prints a JSON summary; exits non-zero on failure.
@@ -369,9 +371,65 @@ def prewarm() -> dict[str, Any]:
         api.kill()
 
 
+async def _fill_api(attempt_id: str, mb: int) -> str:
+    """What a deployed change could do: write the API container's own layer."""
+    driver = ComposeDriver()
+    try:
+        handle = SandboxHandle(attempt_id, await sandbox_ref(attempt_id))
+        # Several files: one big one stops at the per-file cap before the monitor sees it.
+        fill = f"dd if=/dev/zero of=/srv/fill$i bs=1M count={mb // 3} 2>&1 | tail -1"
+        argv = ["sh", "-c", f"for i in 1 2 3; do {fill}; done"]
+        result = await driver.exec(handle, "api", argv, timeout_s=120)
+        return result.stdout.strip()
+    finally:
+        await driver.close()
+
+
+def disk() -> dict[str, Any]:
+    api, worker = start_api(), spawn("devgrill_worker", NO_POOL)
+    try:
+        with httpx.Client(base_url=API, timeout=30) as client:
+            headers = guest_headers(client)
+            res = client.post("/v1/attempts", json={"scenario_slug": "ttl-zero"}, headers=headers)
+            assert res.status_code == 202, res.text
+            attempt_id = res.json()["id"]
+            url = f"/v1/attempts/{attempt_id}"
+            active = wait_for_state(client, url, headers, {"active", "failed"}, 180)
+            assert active["state"] == "active", active
+            wrote = asyncio.run(_fill_api(attempt_id, 300))
+            filled = time.monotonic()
+            final = wait_for_state(client, url, headers, {"failed", "expired", "abandoned"}, 120)
+            stopped_after = round(time.monotonic() - filled, 1)
+            stream = events(client, attempt_id, headers)
+        limit = next(
+            (
+                e["payload"]
+                for e in stream
+                if e["type"] == "sandbox" and e["payload"].get("action") == "limit"
+            ),
+            None,
+        )
+        return {
+            "attempt": attempt_id,
+            "wrote": wrote,
+            "final_state": final["state"],
+            "stopped_after_s": stopped_after,
+            "limit_event": limit,
+            "torn_down": torn_down(stream),
+            "leftovers": asyncio.run(leftovers()),
+            "ok": final["state"] == "failed"
+            and limit is not None
+            and str(limit.get("reason", "")).startswith("The api service wrote")
+            and torn_down(stream),
+        }
+    finally:
+        worker.kill()
+        api.kill()
+
+
 def main() -> int:
     which = sys.argv[1] if len(sys.argv) > 1 else "happy"
-    result = {"happy": happy, "crash": crash, "prewarm": prewarm}[which]()
+    result = {"happy": happy, "crash": crash, "prewarm": prewarm, "disk": disk}[which]()
     result["ok"] = (
         result["ok"]
         and result["leftovers"]["containers"] == 0

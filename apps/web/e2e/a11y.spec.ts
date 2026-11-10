@@ -9,6 +9,8 @@ const ROUTES = [
   "/",
   "/sign-in",
   "/status",
+  "/privacy",
+  "/terms",
   "/drills",
   "/drills/caching",
   "/drills/caching/big-sale-meltdown",

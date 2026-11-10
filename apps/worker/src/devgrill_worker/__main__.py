@@ -21,7 +21,7 @@ from devgrill.infra.workflows import connect_temporal
 from devgrill.observability import configure_logging
 from devgrill.sandbox.compose import ComposeDriver
 from devgrill.sandbox.content import load_bundle
-from devgrill_worker import challenges, digests, prewarm
+from devgrill_worker import challenges, digests, maintenance, prewarm
 from devgrill_worker.ai_activities import AiActivities
 from devgrill_worker.sandbox_activities import SandboxActivities
 from devgrill_worker.workflows import ACTIVITIES, WORKFLOWS, PingWorkflow
@@ -77,6 +77,9 @@ async def run_worker() -> None:
             *ai.all(),
             challenges.ChallengeActivities(session_factory).ensure,
             warm.reconcile,
+            *maintenance.MaintenanceActivities(
+                session_factory, ObjectStore.from_settings(settings)
+            ).all(),
             digests.DigestActivities(
                 session_factory,
                 SmtpMailer(settings.smtp_host, settings.smtp_port, settings.mail_from),
@@ -86,6 +89,7 @@ async def run_worker() -> None:
     )
     await challenges.ensure_schedule(client, settings.temporal_task_queue)
     await prewarm.ensure_schedule(client, settings.temporal_task_queue)
+    await maintenance.ensure_schedule(client, settings.temporal_task_queue)
     if settings.smtp_host and settings.internal_hmac_secret:
         await digests.ensure_schedule(client, settings.temporal_task_queue)
     log.info("worker_started", task_queue=settings.temporal_task_queue)

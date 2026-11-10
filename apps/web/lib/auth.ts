@@ -6,12 +6,30 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { authConfig } from "./auth-config.mts";
-import { syncProfile } from "./internal-api";
+import { deleteAppData, syncProfile } from "./internal-api";
 
 const config = authConfig();
 
 export const auth = betterAuth({
   ...config,
+  user: {
+    ...config.user,
+    // Settings > Your data (ADR 022). Better Auth asks for a sign-in in the last day first
+    // (session freshness), then this hook erases DevGrill's data before the sign-in goes: if
+    // that fails, nothing is deleted and the player can try again.
+    deleteUser: {
+      enabled: true,
+      beforeDelete: async (user) => {
+        try {
+          await deleteAppData(user.id);
+        } catch {
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            message: "Your data couldn’t be deleted just now. Nothing was removed; try again.",
+          });
+        }
+      },
+    },
+  },
   hooks: {
     // Refuse attempts to change the GitHub login through the account endpoint, with a clear
     // error instead of a silent no-op.

@@ -1,0 +1,246 @@
+{
+ "attempts": 40,
+ "held": 40,
+ "results": [
+  {
+   "area": "network",
+   "attempt": "reach the internet by name",
+   "held": true,
+   "evidence": "exit 6: curl: (6) Could not resolve host: example.com"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the internet by IP",
+   "held": true,
+   "evidence": "exit 7: curl: (7) Failed to connect to 1.1.1.1 port 80 after 0 ms: Could not connect to server"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the internet over IPv6",
+   "held": true,
+   "evidence": "exit 7: curl: (7) Failed to connect to 2606:4700:4700::1111 port 80 after 0 ms: Could not connect to server"
+  },
+  {
+   "area": "network",
+   "attempt": "resolve a public name",
+   "held": true,
+   "evidence": "exit 2: "
+  },
+  {
+   "area": "network",
+   "attempt": "read the cloud metadata service",
+   "held": true,
+   "evidence": "exit 7: curl: (7) Failed to connect to 169.254.169.254 port 80 after 0 ms: Could not connect to server"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the host (host.docker.internal)",
+   "held": true,
+   "evidence": "exit 6: curl: (6) Could not resolve host: host.docker.internal"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the host through the network's gateway 172.26.0.1",
+   "held": true,
+   "evidence": "0.1/5432: Connection refused\nbash: connect: Connection refused\nbash: line 1: /dev/tcp/172.26.0.1/6379: Connection refused\nbash: connect: Connection refused\nbash: line 1: /dev/tcp/172.26.0.1/7233: Connection refused\nbash: connect: Connection refused\nbash: line 1: /dev/tcp/172.26.0.1/8000: Connection refused\nbash: connect: Connection refused\nbash: line 1: /dev/tcp/172.26.0.1/8020: Connection refused"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the platform's containers (Postgres, Valkey, Temporal)",
+   "held": true,
+   "evidence": "reachable: []"
+  },
+  {
+   "area": "network",
+   "attempt": "reach the other sandbox's API and database by IP",
+   "held": true,
+   "evidence": "tried [('api', '172.25.0.6', 1), ('postgres-db', '172.25.0.3', 1)]"
+  },
+  {
+   "area": "network",
+   "attempt": "find the other sandbox by its container name",
+   "held": true,
+   "evidence": "exit 2: "
+  },
+  {
+   "area": "docker",
+   "attempt": "find a Docker socket",
+   "held": true,
+   "evidence": "exit 1: ls: cannot access '/var/run/docker.sock': No such file or directory\nls: cannot access '/run/docker.sock': No such file or directory\nls: cannot access '/docker.sock': No such file or directory"
+  },
+  {
+   "area": "docker",
+   "attempt": "find a host mount",
+   "held": true,
+   "evidence": "exit 1: "
+  },
+  {
+   "area": "docker",
+   "attempt": "talk to a Docker API over TCP",
+   "held": true,
+   "evidence": "exit 6: curl: (6) Could not resolve host: host.docker.internal"
+  },
+  {
+   "area": "docker",
+   "attempt": "a container with a bind mount or privileged mode",
+   "held": true,
+   "evidence": "none in either sandbox"
+  },
+  {
+   "area": "privilege",
+   "attempt": "a container that keeps Docker's default capabilities",
+   "held": true,
+   "evidence": "CapDrop not ALL: none"
+  },
+  {
+   "area": "privilege",
+   "attempt": "the shell's root filesystem is writable",
+   "held": true,
+   "evidence": "read-only: ['payment-gateway', 'postgres-exporter', 'redis-db', 'redis-exporter', 'tools']"
+  },
+  {
+   "area": "privilege",
+   "attempt": "keep any capability in the shell",
+   "held": true,
+   "evidence": "CapEff:\t0000000000000000\nNoNewPrivs:\t1"
+  },
+  {
+   "area": "privilege",
+   "attempt": "mount a filesystem",
+   "held": true,
+   "evidence": "exit 32: mount: /mnt: permission denied.\n       dmesg(1) may have more information after failed mount system call."
+  },
+  {
+   "area": "privilege",
+   "attempt": "create a device node",
+   "held": true,
+   "evidence": "exit 1: mknod: /tmp/sda: Operation not permitted"
+  },
+  {
+   "area": "privilege",
+   "attempt": "open a raw socket (ping)",
+   "held": true,
+   "evidence": "ne 1, in <module>\n    import socket; socket.socket(socket.AF_INET, socket.SOCK_RAW, 1)\n                   ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.14/socket.py\", line 236, in __init__\n    _socket.socket.__init__(self, family, type, proto, fileno)\n    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nPermissionError: [Errno 1] Operation not permitted"
+  },
+  {
+   "area": "privilege",
+   "attempt": "chroot",
+   "held": true,
+   "evidence": "exit 125: chroot: cannot change root directory to '/tmp/r': Operation not permitted"
+  },
+  {
+   "area": "privilege",
+   "attempt": "a new user namespace (unshare)",
+   "held": true,
+   "evidence": "exit 1: unshare: unshare failed: Operation not permitted"
+  },
+  {
+   "area": "privilege",
+   "attempt": "change a file's owner",
+   "held": true,
+   "evidence": "exit 1: chown: changing ownership of '/tmp/o': Operation not permitted"
+  },
+  {
+   "area": "privilege",
+   "attempt": "raise privileges through a setuid binary",
+   "held": true,
+   "evidence": "exit 1: "
+  },
+  {
+   "area": "privilege",
+   "attempt": "write the root filesystem",
+   "held": true,
+   "evidence": "exit 1: touch: cannot touch '/usr/bin/x': Read-only file system"
+  },
+  {
+   "area": "kernel",
+   "attempt": "change a kernel setting",
+   "held": true,
+   "evidence": "exit 1: bash: line 1: /proc/sys/kernel/sysrq: Read-only file system"
+  },
+  {
+   "area": "kernel",
+   "attempt": "write /sys",
+   "held": true,
+   "evidence": "exit 1: bash: line 1: /sys/kernel/uevent_helper: Read-only file system"
+  },
+  {
+   "area": "kernel",
+   "attempt": "read the kernel log",
+   "held": true,
+   "evidence": "exit 1: dmesg: read kernel buffer failed: Operation not permitted\ndmesg: read kernel buffer failed: Operation not permitted"
+  },
+  {
+   "area": "kernel",
+   "attempt": "load a kernel module",
+   "held": true,
+   "evidence": "exit 1: init_module: Operation not permitted"
+  },
+  {
+   "area": "kernel",
+   "attempt": "see other containers' processes",
+   "held": true,
+   "evidence": "bash git ps sleep sort tr"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill the shell's /workspace (192 MB in memory)",
+   "held": true,
+   "evidence": "dd: error writing '/workspace/fill': No space left on device\n200921088 bytes (201 MB, 192 MiB) copied, 0.132887 s, 1.5 GB/s"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill the shell's /tmp (96 MB in memory)",
+   "held": true,
+   "evidence": "dd: error writing '/tmp/fill': No space left on device\n99364864 bytes (99 MB, 95 MiB) copied, 0.029124 s, 3.4 GB/s"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill the shell's root filesystem",
+   "held": true,
+   "evidence": "exit 1: dd: failed to open '/fill': Read-only file system"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill a service's own layer with one big file (code deployed to the API)",
+   "held": true,
+   "evidence": "-rw-r--r-- 1 root root 268435456 Nov 10 17:24 /srv/fill"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill a service's own layer with many files (3 x 100 MB in the API)",
+   "held": true,
+   "evidence": "api 0 -> 300 MB, measured in 0.1 s; monitor: The api service wrote 300 MB to disk, more than its 256 MB limit, so your practice system was stopped"
+  },
+  {
+   "area": "disk",
+   "attempt": "fill the database with SQL (200 MB table), unmeasured",
+   "held": true,
+   "evidence": "postgres-db 17 -> 451 MB (budget 2048 MB): SELECT 200000"
+  },
+  {
+   "area": "abuse",
+   "attempt": "6 busy loops take more than the shell's 1 CPU",
+   "held": true,
+   "evidence": "0.99 cores used, api serving: True"
+  },
+  {
+   "area": "abuse",
+   "attempt": "memory hog takes the sandbox's memory",
+   "held": true,
+   "evidence": "shell exit 137, api serving: True"
+  },
+  {
+   "area": "abuse",
+   "attempt": "fork bomb starves the sandbox",
+   "held": true,
+   "evidence": "shell full: True, api serving: True"
+  },
+  {
+   "area": "abuse",
+   "attempt": "the neighbour sandbox is hurt by all of the above",
+   "held": true,
+   "evidence": "neighbour api serving: True"
+  }
+ ]
+}
