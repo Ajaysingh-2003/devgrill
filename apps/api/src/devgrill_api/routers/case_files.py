@@ -324,7 +324,8 @@ async def review_case_file(
             llm,
             title=title,
             root_cause=root_cause,
-            fix=spec.fix.explanation,
+            # The fix itself: its explanation talks about the other options and our checks.
+            fix=next(o.text for o in spec.fix.options if o.key == spec.fix.answer),
             write_up=write_up,
             meta=CallMeta("case_review", user.id),
         )

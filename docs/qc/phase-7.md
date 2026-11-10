@@ -903,7 +903,11 @@ Local, all on the final code unless noted:
 - **Secrets:** gitleaks over the tree: the only hits are a fake key in a test's name in the git-ignored `.pytest_cache`. The recordings contain only the sandbox's own throwaway credentials, which are in the committed content already.
 - **By eye:** screenshots of the list, the overview, the database panel and the result, which found the wrong chart order and an unlabelled answer. Light theme only by eye; dark is covered by axe, not by looking.
 
-Not run: the `evals` suite for the new prompt and its 2 new injection payloads (it spends real money, and CI runs it when prompts change). So `case_review@1` hasn't met a real model yet: only `FakeLlm`.
+- **Evals, run locally on 2026-11-10 with the owner's key:**
+  - **Injection suite:** 22 of 22 payloads were refused, 2 of them new for the write-up review, with 0 violations, for $0.04.
+  - **By eye:** the real model reviewed three sample write-ups (right, wrong, off-topic), and all three reviews were apt.
+  - **Fixed after reading them:** the model had been given the fix's explanation, which talks about DevGrill's own checks, so it advised the player to "replay normal traffic and measure p99". It now gets the fix option's text.
+  - **CI still skips evals:** the repository has no `OPENAI_API_KEY` secret.
 
 ## Gate checklist (docs/PLAN.md, Phase 7), so far
 
