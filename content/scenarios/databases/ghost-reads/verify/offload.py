@@ -25,9 +25,18 @@ READS = (
 
 
 def replica_reads() -> int:
-    # A fresh connection each time: closing it flushes its own statistics first.
-    with psycopg.connect(REPLICA_DSN, autocommit=True, connect_timeout=5) as conn:
-        return int(conn.execute(READS).fetchone()[0])
+    # A fresh connection each time: closing it flushes its own statistics first. A standby
+    # cancels a query whose rows its replay is about to remove ("conflict with recovery"):
+    # that passes as soon as it has replayed past them, so ask again.
+    for attempt in range(5):
+        try:
+            with psycopg.connect(REPLICA_DSN, autocommit=True, connect_timeout=5) as conn:
+                return int(conn.execute(READS).fetchone()[0])
+        except psycopg.errors.SerializationFailure:
+            if attempt == 4:
+                raise
+            time.sleep(1)
+    raise AssertionError("unreachable")
 
 
 with psycopg.connect(PG_DSN, autocommit=True, connect_timeout=5) as conn:

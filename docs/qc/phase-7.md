@@ -938,7 +938,11 @@ The card renders in both themes from one place (`lib/share-card.tsx`), at `/shar
 
 ### Retry storm: a wider margin
 
-The provider's limit went from 60 to 30 calls a second, in the fault and in the outage check. Run alongside another drill on purpose, the queue climbed steadily to 729, with refused calls at about 65 a second: more than twice the limit, against less than twice before. All approaches pass. The case file was recorded again.
+The provider's limit went from 60 to 30 calls a second, in the fault and in the outage check. That widened the storm's margin, but CI's fast runner then failed the reference test. It sends more orders a second, so after the fix the backlog drained at only the gap between the limit and the order rate, and missed the 150 s window. Halving the drill's order share (`ORDER_SHARE` from 0.03 to 0.015) fixes both ends:
+- **The storm** holds at about 100 refused calls a second against the limit of 30, more than three times over (it was less than twice before).
+- **After the fix** the backlog drains in 27 s locally (it was 70 s).
+
+All approaches pass, and the case file was recorded again.
 
 ### Pool party: its words now match what it does
 
@@ -952,6 +956,10 @@ More traffic (50 users) produced no 503s either: each product page makes several
 The hand-graded golden postmortems were left alone: they mention 503s, and still meet the new anchor. All approaches pass; the case file was recorded again.
 
 **A flake to know about:** in one full run, the `primary-endpoint` approach measured p99 at 915 ms. Re-run twice on its own, it passed both times. Approach checks wait only 20 s after the fix before measuring, against a cache still warming up.
+
+### Ghost reads: a check that crashed on CI
+
+On this branch's CI run, Ghost reads' `replica-offload` check crashed: Postgres cancelled its query on the standby "due to conflict with recovery". That's a standby replaying a change that removes rows the query might still need, a known Postgres behaviour, and it passes once replay has moved on. Nothing on this branch touches that path, so it was a latent flake from 7F. The check now asks again, up to five times, a second apart. It passed locally after the change.
 
 ### Design QC and the gamification checklist
 
