@@ -11,7 +11,7 @@ import { callerHeaders } from "@/lib/api";
  * (Origin must be this site): the CSRF guard.
  */
 const API = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
-const FORWARD_REQUEST = ["accept", "content-type", "idempotency-key", "last-event-id"];
+const FORWARD_REQUEST = ["accept", "content-type", "idempotency-key", "last-event-id", "if-none-match"];
 const DROP_RESPONSE = new Set([
   "connection",
   "keep-alive",

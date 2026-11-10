@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { isTypingTarget } from "@devgrill/ui/hooks/use-hotkey";
 import { QuickFireCard } from "@/components/quickfire-card";
 import { ProblemError, browserApi, call } from "@/lib/browser-api";
 
@@ -104,7 +105,20 @@ export function OnboardingFlow({
   useEffect(() => {
     if (moved.current) document.getElementById(headingId)?.focus();
     moved.current = true;
-  }, [step, headingId]);
+  }, [step, index, headingId]);
+
+  // Keys 1-N pick, as each card says (instant: keyboard actions never animate).
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (step !== "cards" || result || busy) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
+      const card = cards[index];
+      const n = Number(event.key);
+      if (card && n >= 1 && n <= card.options.length) void pick(card.options[n - 1]!.key);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   async function run<T>(work: () => Promise<T>): Promise<T | null> {
     setBusy(true);

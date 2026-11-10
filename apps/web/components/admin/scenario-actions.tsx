@@ -15,6 +15,12 @@ import { ProblemError, browserApi, call } from "@/lib/browser-api";
 
 type Action = NonNullable<AdminScenario["actions"]>[number];
 
+/** What players will notice, said before it happens: these change what everyone can play. */
+const CONFIRM: Partial<Record<Action, string>> = {
+  publish: "Players can start it straight away, and its briefing appears in the library.",
+  retire: "It leaves the library and the Daily rotation for everyone, case file included.",
+};
+
 const LABEL: Record<Action, string> = {
   submit: "Submit for review",
   send_back: "Send back",
@@ -29,6 +35,7 @@ export function ScenarioActions({ slug, actions }: { slug: string; actions: Acti
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [confirming, setConfirming] = useState<Action | null>(null);
   const [note, setNote] = useState("");
   const noteId = useId();
 
@@ -62,7 +69,13 @@ export function ScenarioActions({ slug, actions }: { slug: string; actions: Acti
           type="button"
           disabled={busy}
           aria-label={`${LABEL[action]}: ${slug}`}
-          onClick={() => (action === "send_back" ? setNoteOpen(true) : void run(action))}
+          onClick={() =>
+            action === "send_back"
+              ? setNoteOpen(true)
+              : CONFIRM[action]
+                ? setConfirming(action)
+                : void run(action)
+          }
           className={
             action === "publish"
               ? "h-8 rounded-sm bg-brand px-3 text-label font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60"
@@ -77,6 +90,40 @@ export function ScenarioActions({ slug, actions }: { slug: string; actions: Acti
           {error}
         </span>
       ) : null}
+      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
+        <DialogContent instant className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{confirming ? `${LABEL[confirming]} ${slug}?` : ""}</DialogTitle>
+            <DialogDescription>{confirming ? CONFIRM[confirming] : ""}</DialogDescription>
+          </DialogHeader>
+          {error ? (
+            <p role="alert" className="text-body text-danger-text">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setConfirming(null)}
+              className="h-10 rounded-sm px-4 text-body font-medium text-fg hover:bg-raised"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                if (!confirming) return;
+                await run(confirming);
+                setConfirming(null);
+              }}
+              className="h-10 rounded-sm bg-brand px-4 text-body font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60"
+            >
+              {confirming ? LABEL[confirming] : ""}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={noteOpen} onOpenChange={setNoteOpen}>
         <DialogContent instant className="max-w-md">
           <DialogHeader>
@@ -94,7 +141,11 @@ export function ScenarioActions({ slug, actions }: { slug: string; actions: Acti
             onChange={(e) => setNote(e.target.value)}
             className="rounded-sm border border-border-input bg-surface p-2 text-body text-fg"
           />
-          {error ? <p className="text-body text-danger-text">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-body text-danger-text">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <button
               type="button"

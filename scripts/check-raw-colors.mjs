@@ -8,7 +8,7 @@ const EXTENSIONS = /\.(tsx?|css|mjs)$/;
 // Documented exceptions: OG images render outside the browser (no CSS variables), stories use tokens only.
 const ALLOWED_FILES = new Set([
   "apps/web/app/opengraph-image.tsx",
-  "apps/web/app/(marketing)/share/[attemptId]/opengraph-image.tsx",
+  "apps/web/lib/share-card.tsx",
 ]);
 
 const PALETTE =

@@ -38,7 +38,7 @@ briefing:
 
 page:
   severity: SEV3
-  title: "product-api: p99 > 2s, 503 'database busy' errors"
+  title: "product-api: p99 > 2s on product pages, database idle"
 
 faults:
   - use: db/pool-exhaustion
@@ -67,13 +67,13 @@ beats:
     say: "API's drowning but Postgres is at 20% CPU. I can bump it to a bigger instance in ten minutes. Want me to?"
   - persona: priya
     at: T+4m
-    say: "Logs are full of 'pool exhausted'. Can't we just raise DB_POOL_MAX to 50?"
+    say: "The API's connection pool is nearly full the whole time. Can't we just raise DB_POOL_MAX to 50?"
   - persona: arjun
     when: "state:mitigated"
     say: "Latency's back. So the database was never the problem? Write down why, before someone 'fixes' it again."
   - persona: priya
     when: "state:resolved"
-    say: "Verified: p99 is back under the SLO and the 503s are gone, without buying a bigger database. Thank you. I'll tell support we're clear; a short postmortem would help the next on-call."
+    say: "Verified: p99 is back under the SLO, without buying a bigger database. Thank you. I'll tell support we're clear; a short postmortem would help the next on-call."
 
 constraints:
   no_scale_up: [postgres-db]
@@ -127,7 +127,7 @@ rubric:
     anchors:
       "0": "No impact stated."
       "1": "Latency or errors, without numbers or a start time."
-      "2": "p99 over 2 s and 503 'database busy' errors since the config deploy."
+      "2": "p99 over 2 s on product-api since the config deploy, with how long it lasted."
   - key: root-cause
     max: 4
     description: Explains pool exhaustion via longer hold times (Little's law), caused by the endpoint change, not database load.
@@ -180,6 +180,6 @@ ai:
   root_cause: >-
     A config deploy pointed DATABASE_URL at postgres-dr, a cross-region endpoint that adds about
     300 ms per round trip. Each request held its pooled connection much longer, so at the same
-    traffic the pool ran out and requests queued and failed while Postgres stayed idle (Little's
+    traffic the pool filled up and every request took seconds while Postgres stayed idle (Little's
     law). Pointing back at the in-region primary (or rolling back) fixes it; a bigger pool or a
     bigger database doesn't.

@@ -31,7 +31,7 @@ root_cause:
       text: "The provider lowered our rate limit after the outage, so a normal rate of charges is now over it and most of them are being refused"
   answer: a
   explanation: >-
-    The provider did recover: it's the retries keeping it refused. It counts refused calls against its 60-a-second
+    The provider did recover: it's the retries keeping it refused. It counts refused calls against its 30-a-second
     limit, and with RETRY_BACKOFF_S=0 every 429 is retried at once by all eight consumers. The system holds
     itself in failure with nothing left wrong, and it will stay that way until the retries slow down.
 

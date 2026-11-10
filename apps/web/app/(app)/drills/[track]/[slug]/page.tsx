@@ -88,7 +88,7 @@ async function BriefingContent({ params }: { params: PageProps<"/drills/[track]/
             ) : null}
           </p>
           <h1 className="font-serif text-display-xl text-fg">{s.title}</h1>
-          <p className="font-serif text-[1.375rem] leading-8 text-fg-muted">{s.briefing.story}</p>
+          <p className="text-body-lg text-fg-muted">{s.briefing.story}</p>
         </header>
 
         {path.length ? (
@@ -158,8 +158,8 @@ async function BriefingContent({ params }: { params: PageProps<"/drills/[track]/
           <div className="rounded-md border border-border bg-surface p-4">
             <h2 className="text-body font-semibold text-fg">Just want to read it?</h2>
             <p className="mt-2 text-label text-fg-muted">
-              This incident is also a case file: its real logs, charts and code, and three questions.
-              It&apos;s free, and it gives the drill away.
+              This drill is also a case file: its real logs, charts and code, and three questions. It&apos;s
+              free, and it gives the drill away.
             </p>
             <p className="mt-2 text-body">
               <Link href={`/case-files/${s.slug}`} className="text-brand-text hover:underline">
@@ -176,8 +176,9 @@ async function BriefingContent({ params }: { params: PageProps<"/drills/[track]/
                 href={`/drills/${s.warmup.track_slug}/${s.warmup.slug}`}
                 className="text-brand-text hover:underline"
               >
-                Warm up with {s.warmup.title} ({s.warmup.difficulty.toUpperCase()})
-              </Link>
+                Warm up with {s.warmup.title}
+              </Link>{" "}
+              <SevBadge sev={sevNumber(s.warmup.difficulty)} />
             </p>
           </div>
         ) : null}
@@ -188,10 +189,10 @@ async function BriefingContent({ params }: { params: PageProps<"/drills/[track]/
 
 export default function BriefingPage({ params }: PageProps<"/drills/[track]/[slug]">) {
   return (
-    <Suspense fallback={<PageSkeleton label="Loading briefing" />}>
-      <PageTransition>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton label="Loading briefing" />}>
         <BriefingContent params={params} />
-      </PageTransition>
-    </Suspense>
+      </Suspense>
+    </PageTransition>
   );
 }

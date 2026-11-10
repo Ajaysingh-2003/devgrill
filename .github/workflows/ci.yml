@@ -18,6 +18,9 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   DEVGRILL_ENV: test
   LOG_FORMAT: json
+  # The Daily's pre-warmed pool (ADR 019) boots sandboxes on its own schedule: off in CI, so
+  # runs are repeatable. scripts/attempt_e2e.py prewarm tests it on real Docker.
+  SANDBOX_PREWARM_DAILY: "0"
 
 jobs:
   python:

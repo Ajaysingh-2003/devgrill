@@ -9,7 +9,7 @@ steps:
   - patch: bigger-pool.diff
     service: api
 pros:
-  - Fewer "pool exhausted" errors at first
+  - Shorter waits for a connection at first
 cons:
   - "Leaves the slow round trip in place: latency stays over the SLO"
   - Spends the database's connection headroom on waiting, not work

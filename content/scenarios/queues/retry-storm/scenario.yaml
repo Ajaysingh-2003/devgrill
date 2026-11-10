@@ -35,7 +35,7 @@ briefing:
       role: path
     - kind: lb
       name: payment-gateway
-      note: the provider, 60 calls/s
+      note: the provider, 30 calls/s
       role: side
   goals:
     - title: Get orders charged again
@@ -192,7 +192,7 @@ ai:
   root_cause: >-
     A worker deploy ran eight consumers with RETRY_BACKOFF_S=0. During a 30-second provider
     outage they retried every failed charge instantly, thousands of calls a second. The provider
-    counts refused calls against its 60-a-second limit, so after it recovered the retries alone
+    counts refused calls against its 30-a-second limit, so after it recovered the retries alone
     kept the limit full: every call got 429, was retried at once, and no order was charged.
     Exponential backoff with jitter (or rolling back to one consumer with a pause) lets the
     limit drain and charges through.

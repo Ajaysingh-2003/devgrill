@@ -1,6 +1,6 @@
 # Phase 7 QC report: content, progression and onboarding
 
-Date: 2026-10-27 · Result: **IN PROGRESS** (waves 7A to 7G done; the gate has owner items left) · Decision: ADR 017.
+Date: 2026-10-27 · Result: **IN PROGRESS** (waves 7A to 7G done; the gate has owner items left: playtests, `/try` users, the Daily's length, a nightly run) · Decision: ADR 017.
 
 Phase 7 runs in waves, each tested and committed on its own:
 
@@ -909,17 +909,71 @@ Local, all on the final code unless noted:
   - **Fixed after reading them:** the model had been given the fix's explanation, which talks about DevGrill's own checks, so it advised the player to "replay normal traffic and measure p99". It now gets the fix option's text.
   - **CI still skips evals:** the repository has no `OPENAI_API_KEY` secret.
 
+## Gate items: pre-warm pool, dark card, two drills, design QC
+
+The gate items that weren't the owner's, done on 2026-11-10.
+
+### Pre-warmed pool for the Daily (ADR 019)
+
+- **What it does:** a scheduled workflow keeps `SANDBOX_PREWARM_DAILY` (default 1) booted sandboxes of today's Daily. Each has its services up and no git history. Starting the Daily claims one, writes the history dated from now, applies the faults and starts the load. Anything else boots cold, as before.
+- **Finding a sandbox:** the worker and the gateway now read its name from its session, not from the attempt id, since a warm sandbox is booted before any attempt exists.
+- **Measured on this laptop** (`scripts/attempt_e2e.py prewarm`, TTL zero): 16.7 s from start to playable cold, 7.8 s warm. The warm one was then played to a passing verify and torn down. The pool refilled itself after the claim, and emptying it left no containers or networks behind.
+- **Tests:** 7 integration tests (real Postgres and Valkey, fake Docker) cover:
+  - booting without history;
+  - a claim going to one attempt only, then being played and torn down by its own name;
+  - an unhealthy warm sandbox falling back to a cold boot;
+  - other drills booting cold;
+  - a new day or changed content replacing the pool;
+  - lost and orphaned sandboxes being destroyed, while owned ones are kept;
+  - size 0 turning it off.
+- **Off in CI** (`SANDBOX_PREWARM_DAILY=0` in `ci.yml` and the `content.yml` workspace job), so CI's runs are repeatable.
+
+### Share card in dark mode
+
+The card renders in both themes from one place (`lib/share-card.tsx`), at `/share/<id>/card?theme=dark`. The share page shows the one matching the viewer's theme, with a download link for each. The link preview stays light, because unfurlers don't know the viewer's theme. `share-card.spec.ts` checks:
+- both renders are PNGs, and the right one shows in each theme;
+- axe passes in both themes;
+- an unknown result is a 404;
+- the page holds none of the drill's answers.
+
+### Retry storm: a wider margin
+
+The provider's limit went from 60 to 30 calls a second, in the fault and in the outage check. Run alongside another drill on purpose, the queue climbed steadily to 729, with refused calls at about 65 a second: more than twice the limit, against less than twice before. All approaches pass. The case file was recorded again.
+
+### Pool party: its words now match what it does
+
+More traffic (50 users) produced no 503s either: each product page makes several 300 ms round trips in a row, so pages are slow, but the pool never waits the 5 s it would take to fail. So the words changed, not the drill:
+- the page title;
+- the "pool exhausted" teammate line;
+- the "503s are gone" line;
+- the root-cause text and the solution summary;
+- the rubric's impact anchor, which had asked for 503s, and so would have docked a player for describing the incident correctly.
+
+The hand-graded golden postmortems were left alone: they mention 503s, and still meet the new anchor. All approaches pass; the case file was recorded again.
+
+**A flake to know about:** in one full run, the `primary-endpoint` approach measured p99 at 915 ms. Re-run twice on its own, it passed both times. Approach checks wait only 20 s after the fix before measuring, against a cache still warming up.
+
+### Design QC and the gamification checklist
+
+Report: `docs/design/qc/phase-7.md`, with 50 screenshots in `docs/design/qc/phase-7/`. Two read-only reviews (guidelines and WCAG 2.2; motion and React performance) found:
+- 3 P1s, all fixed: onboarding's focus fell to the page body on each card; Publish and Retire ran with no confirm; the case-file recording downloaded again on every visit;
+- about 20 P2s, most fixed, the rest accepted with reasons.
+
+Every gamification guardrail holds except one: the Daily is meant to be 10–15 minutes, and the rotation holds drills of up to 40. That needs the owner's decision.
+
 ## Gate checklist (docs/PLAN.md, Phase 7), so far
 
 - [ ] All 20 scenarios pass `devgrill-content test` nightly (7F).
 - [ ] Each scenario playtested by someone other than its author (7F). Include its case file's questions (7G).
 - [ ] Time-to-first-win on `/try`: the flow is built (7B). It still needs 5 new users, median under 5 minutes.
-- [ ] Daily rollover across time zones; share card with no spoilers; pre-warm pool.
+- [x] Daily rollover across time zones; share card with no spoilers, light and dark; pre-warm pool works.
   - Done in 7A: the rollover and the share card.
-  - Owed: the pre-warm pool, and the card in dark mode (OG images are light only).
+  - Done on 2026-11-10: the pool (cold 16.7 s, warm 7.8 s to playable) and the dark card.
 - [x] Streak logic property-tested (time zones, DST, freezes, leave days); notification caps enforced (7D).
 - [x] Admin RBAC: authors can't publish; reviewers can't edit content; every admin action is audit-logged (7E).
 - [ ] Design QC and the ethical-gamification checklist.
+  - Done: the design QC (`docs/design/qc/phase-7.md`), with every P1 fixed.
+  - Waiting on the owner: moderated sessions (§14.5 step 6), and a decision on the Daily's length, the one guardrail that doesn't hold.
 
 ## Fixed along the way
 
@@ -940,7 +994,7 @@ Local, all on the final code unless noted:
   only. Vendoring the Arcade font (Bricolage Grotesque) for share cards is left for the Phase 9
   result cards.
 
-- **Retry storm's margin:** the drill relies on about 105 calls a second against a provider limit of 60, from a worker capped at 0.5 CPU. Three recordings at once took it below that and it healed itself within about 60 s. On a slow or busy machine (this laptop runs about 3x slower on battery) a player could see the same. The reference test doesn't catch it, because the target has to hold for 30 s inside its window. Lowering the provider's limit would widen the margin; left alone here because it changes a drill that's passing.
-- **Pool party's words and its behaviour:** its page says "503 'database busy' errors" and a teammate says logs are full of "pool exhausted", but the recording has a 0% error rate and neither message: p99 is over 2 s with requests queueing. It was recorded alongside two others, so it may differ on a quieter machine. The case file's explanation and clues rest only on what the recording shows.
 - **Stale recordings:** a changed scenario, fault or base app prints a note in `validate`; nothing makes anyone re-record. Base-app code changes without a version bump aren't noticed at all.
-- **Case files on a phone:** they show the same "needs a bigger screen" page as drills.
+- **Case files on a phone:** they show the same "needs a bigger screen" page as drills (and now skip the download).
+- **The Daily's length:** see the design QC. All 20 drills are in the rotation, up to 40 minutes.
+- **Accepted design deviations:** listed in `docs/design/qc/phase-7.md`.

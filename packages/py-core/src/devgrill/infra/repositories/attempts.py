@@ -138,6 +138,29 @@ async def events_after(
 # ---------------------------------------------------------------------------- sessions
 
 
+async def session_ref(session: AsyncSession, attempt_id: uuid.UUID) -> str | None:
+    """The sandbox an attempt runs in: its newest session's ref (a pre-warmed one has its own
+    name, so the ref can't be worked out from the attempt id)."""
+    ref: str | None = await session.scalar(
+        select(SandboxSession.external_ref)
+        .where(SandboxSession.attempt_id == attempt_id)
+        .order_by(SandboxSession.created_at.desc())
+        .limit(1)
+    )
+    return ref
+
+
+async def set_session_ref(session: AsyncSession, attempt_id: uuid.UUID, ref: str) -> None:
+    """A reset boots a fresh sandbox under the attempt's own name: the open session follows it."""
+    row = await session.scalar(
+        select(SandboxSession).where(
+            SandboxSession.attempt_id == attempt_id, SandboxSession.destroyed_at.is_(None)
+        )
+    )
+    if row is not None:
+        row.external_ref = ref
+
+
 async def open_session(
     session: AsyncSession,
     *,

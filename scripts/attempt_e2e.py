@@ -3,6 +3,8 @@
   uv run python scripts/attempt_e2e.py happy   guest starts ttl-zero, fixes it, verifies, resolved
   uv run python scripts/attempt_e2e.py crash   the worker is killed mid-provision; a new one
                                                takes over and the sandbox is still torn down
+  uv run python scripts/attempt_e2e.py prewarm the Daily's pre-warmed pool (ADR 019): a cold
+                                               start, then a warm one, played to a passing verify
 
 Starts its own API (port 8765) and worker processes on the dev database (`just deps-up`,
 migrated and seeded). Prints a JSON summary; exits non-zero on failure.
@@ -11,6 +13,7 @@ migrated and seeded). Prints a JSON summary; exits non-zero on failure.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -107,15 +110,31 @@ def torn_down(stream: list[dict[str, Any]]) -> bool:
     return any(e["type"] == "sandbox" and e["payload"].get("action") == "destroyed" for e in stream)
 
 
+async def sandbox_ref(attempt_id: str) -> str:
+    """The attempt's sandbox (a claimed warm one has its own name)."""
+    import uuid as _uuid
+
+    from devgrill.config import get_settings
+    from devgrill.infra import db
+    from devgrill.infra.repositories import attempts
+
+    engine = db.create_engine(get_settings())
+    try:
+        async with db.create_session_factory(engine)() as session:
+            ref = await attempts.session_ref(session, _uuid.UUID(attempt_id))
+    finally:
+        await engine.dispose()
+    assert ref, attempt_id
+    return ref
+
+
 async def apply_solution(attempt_id: str, slug: str) -> None:
     """What a player would do in the shell: here, the reference fix."""
     bundle = load_bundle(ROOT / "content", slug)
     folder, solution = load_solution(bundle)
     driver = ComposeDriver()
     try:
-        from devgrill.sandbox.compose import project_name
-
-        handle = SandboxHandle(attempt_id, project_name(attempt_id))
+        handle = SandboxHandle(attempt_id, await sandbox_ref(attempt_id))
         for step in solution.steps:
             assert step.patch
             result = await driver.patch(
@@ -126,8 +145,12 @@ async def apply_solution(attempt_id: str, slug: str) -> None:
         await driver.close()
 
 
+#: The happy and crash runs count every container at the end: no pool booting beside them.
+NO_POOL = {"SANDBOX_PREWARM_DAILY": "0"}
+
+
 def happy() -> dict[str, Any]:
-    api, worker = start_api(), spawn("devgrill_worker")
+    api, worker = start_api(), spawn("devgrill_worker", NO_POOL)
     try:
         with httpx.Client(base_url=API, timeout=30) as client:
             headers = guest_headers(client)
@@ -164,7 +187,7 @@ def happy() -> dict[str, Any]:
 
 
 def crash() -> dict[str, Any]:
-    api, worker = start_api(), spawn("devgrill_worker")
+    api, worker = start_api(), spawn("devgrill_worker", NO_POOL)
     replacement: subprocess.Popen[bytes] | None = None
     try:
         with httpx.Client(base_url=API, timeout=30) as client:
@@ -193,7 +216,7 @@ def crash() -> dict[str, Any]:
             worker.kill()
             killed_with = len(names)
             assert client.get(url, headers=headers).json()["state"] == "provisioning"
-            replacement = spawn("devgrill_worker")
+            replacement = spawn("devgrill_worker", NO_POOL)
             active = wait_for_state(client, url, headers, {"active", "failed"}, 240)
             assert client.delete(url, headers=headers).status_code == 202
             stream = events(client, attempt_id, headers)
@@ -216,9 +239,139 @@ def crash() -> dict[str, Any]:
         api.kill()
 
 
+async def _daily(slug: str | None, restore: Any = None) -> Any:
+    """Make `slug` today's Daily (returns what it was), or put `restore` back."""
+    from sqlalchemy import select, update
+
+    from devgrill.config import get_settings
+    from devgrill.domain.enums import ChallengeKind
+    from devgrill.infra import db
+    from devgrill.infra.models import Challenge, Scenario
+    from devgrill.infra.repositories import challenges
+
+    engine = db.create_engine(get_settings())
+    try:
+        async with db.create_session_factory(engine)() as session, session.begin():
+            found = await challenges.current(session, ChallengeKind.DAILY)
+            assert found is not None
+            daily = found[0]
+            before = daily.scenario_version_id
+            target = restore
+            if slug is not None:
+                target = await session.scalar(
+                    select(Scenario.current_version_id).where(Scenario.slug == slug)
+                )
+            await session.execute(
+                update(Challenge).where(Challenge.id == daily.id).values(scenario_version_id=target)
+            )
+            return before
+    finally:
+        await engine.dispose()
+
+
+async def _reconcile(size: int) -> Any:
+    """One pool run, here and now (the schedule is paused meanwhile)."""
+    from redis.asyncio import Redis
+
+    from devgrill.config import get_settings
+    from devgrill.infra import db
+    from devgrill_worker.prewarm import Pool, PrewarmActivities
+
+    settings = get_settings().model_copy(update={"sandbox_prewarm_daily": size})
+    engine = db.create_engine(settings)
+    valkey = Redis.from_url(settings.valkey_url, decode_responses=True)
+    driver = ComposeDriver()
+    try:
+        acts = PrewarmActivities(
+            settings=settings,
+            driver=driver,
+            session_factory=db.create_session_factory(engine),
+            pool=Pool(valkey),
+            load=lambda slug: load_bundle(ROOT / "content", slug),
+        )
+        return await acts.reconcile()
+    finally:
+        await driver.close()
+        await valkey.aclose()
+        await engine.dispose()
+
+
+async def _pool_schedule(pause: bool) -> None:
+    from devgrill.config import get_settings
+    from devgrill.infra.workflows import connect_temporal
+    from devgrill_worker.prewarm import POOL_SCHEDULE
+
+    client = await connect_temporal(get_settings())
+    handle = client.get_schedule_handle(POOL_SCHEDULE)
+    await (handle.pause() if pause else handle.unpause())
+
+
+def _play(client: httpx.Client, headers: dict[str, str], *, solve: bool) -> dict[str, Any]:
+    res = client.post("/v1/attempts", json={"scenario_slug": "ttl-zero"}, headers=headers)
+    assert res.status_code == 202, res.text
+    attempt_id = res.json()["id"]
+    url = f"/v1/attempts/{attempt_id}"
+    active = wait_for_state(client, url, headers, {"active", "failed"}, 180)
+    assert active["state"] == "active", active
+    ref = asyncio.run(sandbox_ref(attempt_id))
+    if solve:
+        time.sleep(20)  # let the incident show
+        asyncio.run(apply_solution(attempt_id, "ttl-zero"))
+        time.sleep(20)  # and the recovery
+        assert client.post(f"{url}/verify", headers=headers).status_code == 202
+    else:
+        assert client.delete(url, headers=headers).status_code == 202
+    stream = events(client, attempt_id, headers)
+    verify = next((e["payload"] for e in stream if e["type"] == "verify"), {})
+    return {
+        "attempt": attempt_id,
+        "sandbox": ref,
+        "time_to_active_s": seconds_between(stream, "provisioning", "active"),
+        "final_state": client.get(url, headers=headers).json()["state"],
+        "verify_passed": verify.get("passed"),
+        "torn_down": torn_down(stream),
+    }
+
+
+def prewarm() -> dict[str, Any]:
+    """Cold, then warm: the warm start claims the pool's sandbox and plays to a passing verify."""
+    was = asyncio.run(_daily("ttl-zero"))
+    api, worker = start_api(), spawn("devgrill_worker", {"SANDBOX_PREWARM_DAILY": "1"})
+    try:
+        time.sleep(8)  # the worker registers the pool's schedule as it starts
+        asyncio.run(_pool_schedule(pause=True))
+        asyncio.run(_reconcile(0))
+        with httpx.Client(base_url=API, timeout=30) as client:
+            cold = _play(client, guest_headers(client), solve=False)
+            pool = asyncio.run(_reconcile(1))
+            warm = _play(client, guest_headers(client), solve=True)
+        refill = asyncio.run(_reconcile(1))
+        emptied = asyncio.run(_reconcile(0))
+        return {
+            "cold": cold,
+            "warm": warm,
+            "pool_booted": pool.booted,
+            "refilled_after_claim": len(refill.booted) == 1,
+            "emptied": emptied.destroyed,
+            "leftovers": asyncio.run(leftovers()),
+            "ok": warm["sandbox"] in pool.booted
+            and not cold["sandbox"].startswith("dg-w")
+            and warm["final_state"] == "resolved"
+            and bool(warm["verify_passed"])
+            and warm["torn_down"]
+            and cold["torn_down"],
+        }
+    finally:
+        with contextlib.suppress(Exception):
+            asyncio.run(_pool_schedule(pause=False))
+        asyncio.run(_daily(None, restore=was))
+        worker.kill()
+        api.kill()
+
+
 def main() -> int:
     which = sys.argv[1] if len(sys.argv) > 1 else "happy"
-    result = happy() if which == "happy" else crash()
+    result = {"happy": happy, "crash": crash, "prewarm": prewarm}[which]()
     result["ok"] = (
         result["ok"]
         and result["leftovers"]["containers"] == 0

@@ -1,7 +1,7 @@
 """Invariant: after a payment provider outage, the backlog drains and every order is charged.
 
 Runs in the verifier's probe container with TARGET (the API) and PG_DSN (read-only). Sets the
-provider's rate limit back to its usual 60 calls a second and takes it down for 15 seconds,
+provider's rate limit back to its usual 30 calls a second and takes it down for 15 seconds,
 placing 8 orders a second meanwhile and for 10 seconds after. Then waits for every one of them
 to be paid. Prints {"recovered_s": seconds from the end of the outage until all were paid (null
 if they never were), "unpaid": n}.
@@ -22,7 +22,7 @@ OUTAGE_S = 15
 PLACING_S = 25
 DEADLINE_S = 60
 
-httpx.post(CONTROL, json={"rate_limit": 60, "down_s": OUTAGE_S}, timeout=5).raise_for_status()
+httpx.post(CONTROL, json={"rate_limit": 30, "down_s": OUTAGE_S}, timeout=5).raise_for_status()
 started = time.monotonic()
 ids = []
 with httpx.Client(base_url=TARGET, timeout=5) as client:

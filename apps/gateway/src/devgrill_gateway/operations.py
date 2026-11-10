@@ -22,6 +22,7 @@ from devgrill.domain.attempt import TERMINAL_STATES
 from devgrill.domain.enums import AttemptState
 from devgrill.infra.events import EventRecorder
 from devgrill.infra.models import Attempt, CodeChange, Scenario, ScenarioVersion
+from devgrill.infra.repositories import attempts
 from devgrill.sandbox.compose import LIVE_REF, ComposeDriver, project_name
 from devgrill.sandbox.content import Bundle, load_bundle
 from devgrill.sandbox.driver import SandboxError, SandboxHandle
@@ -81,6 +82,8 @@ class Operations:
                     .where(Attempt.id == attempt_id)
                 )
             ).first()
+            # A claimed warm sandbox (ADR 019) has its own name: the session says which.
+            ref = await attempts.session_ref(session, attempt_id) if row is not None else None
         if row is None:
             raise OperationError(404, "not_found", "We couldn't find that run.")
         attempt, slug = row
@@ -98,7 +101,7 @@ class Operations:
         return Sandbox(
             attempt_id=attempt.id,
             state=attempt.state,
-            handle=SandboxHandle(str(attempt.id), project_name(str(attempt.id))),
+            handle=SandboxHandle(str(attempt.id), ref or project_name(str(attempt.id))),
             bundle=self._bundles[slug],
             user_id=attempt.user_id,
             guest_hash=attempt.guest_token_hash,

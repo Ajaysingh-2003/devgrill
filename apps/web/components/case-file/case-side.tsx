@@ -98,12 +98,13 @@ function Findings({ file, onPanel }: { file: CaseFileOut; onPanel: (panel: strin
       <button
         type="submit"
         disabled={!ready || submit.busy}
+        aria-describedby={ready ? undefined : "case-answers-hint"}
         className="h-10 rounded-sm bg-brand px-4 text-body font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60"
       >
         {submit.busy ? "Checking…" : "Check my answers"}
       </button>
       {ready ? null : (
-        <p className="text-caption text-fg-subtle">
+        <p id="case-answers-hint" className="text-caption text-fg-subtle">
           Answer all three. You get one go: the answers come back.
         </p>
       )}
@@ -295,11 +296,14 @@ function WriteUp({ slug, result }: { slug: string; result: CaseResultOut }) {
           <button
             type="submit"
             disabled={send.busy || text.trim().length < 20}
+            aria-describedby="case-write-up-hint"
             className="h-9 self-start rounded-sm border border-border-input px-3 text-label font-medium text-fg hover:bg-raised disabled:opacity-60"
           >
             {send.busy ? "Reading it…" : "Get a review"}
           </button>
-          <p className="text-caption text-fg-subtle">Counts as one of your plan&apos;s write-up reviews.</p>
+          <p id="case-write-up-hint" className="text-caption text-fg-subtle">
+            At least 20 characters. Counts as one of your plan&apos;s write-up reviews.
+          </p>
         </form>
       )}
     </section>

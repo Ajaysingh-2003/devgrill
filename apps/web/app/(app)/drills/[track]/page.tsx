@@ -74,7 +74,7 @@ async function TrackContent({ params }: { params: PageProps<"/drills/[track]">["
             </ul>
           ) : (
             <p className="px-3 text-body text-fg-muted">
-              Scenarios for this topic arrive with the next content release.
+              Drills for this topic arrive with the next content release.
             </p>
           )}
         </section>
@@ -85,10 +85,10 @@ async function TrackContent({ params }: { params: PageProps<"/drills/[track]">["
 
 export default function TrackPage({ params }: PageProps<"/drills/[track]">) {
   return (
-    <Suspense fallback={<PageSkeleton label="Loading track" />}>
-      <PageTransition>
+    <PageTransition>
+      <Suspense fallback={<PageSkeleton label="Loading track" />}>
         <TrackContent params={params} />
-      </PageTransition>
-    </Suspense>
+      </Suspense>
+    </PageTransition>
   );
 }

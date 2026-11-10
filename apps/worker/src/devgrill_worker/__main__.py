@@ -20,7 +20,8 @@ from devgrill.infra.objectstore import ObjectStore
 from devgrill.infra.workflows import connect_temporal
 from devgrill.observability import configure_logging
 from devgrill.sandbox.compose import ComposeDriver
-from devgrill_worker import challenges, digests
+from devgrill.sandbox.content import load_bundle
+from devgrill_worker import challenges, digests, prewarm
 from devgrill_worker.ai_activities import AiActivities
 from devgrill_worker.sandbox_activities import SandboxActivities
 from devgrill_worker.workflows import ACTIVITIES, WORKFLOWS, PingWorkflow
@@ -43,12 +44,21 @@ async def run_worker() -> None:
         healthy_timeout_s=settings.sandbox_provision_timeout_s,
     )
     session_factory = db.create_session_factory(engine)
+    pool = prewarm.Pool(valkey)
     sandbox = SandboxActivities(
         settings=settings,
         driver=driver,
         session_factory=session_factory,
         valkey=valkey,
         store=ObjectStore.from_settings(settings),
+        pool=pool,
+    )
+    warm = prewarm.PrewarmActivities(
+        settings=settings,
+        driver=driver,
+        session_factory=session_factory,
+        pool=pool,
+        load=lambda slug: load_bundle(settings.content_root, slug),
     )
     llm = OpenAiLlm(settings, session_factory)
     ai = AiActivities(
@@ -66,6 +76,7 @@ async def run_worker() -> None:
             *sandbox.all(),
             *ai.all(),
             challenges.ChallengeActivities(session_factory).ensure,
+            warm.reconcile,
             digests.DigestActivities(
                 session_factory,
                 SmtpMailer(settings.smtp_host, settings.smtp_port, settings.mail_from),
@@ -74,6 +85,7 @@ async def run_worker() -> None:
         ],
     )
     await challenges.ensure_schedule(client, settings.temporal_task_queue)
+    await prewarm.ensure_schedule(client, settings.temporal_task_queue)
     if settings.smtp_host and settings.internal_hmac_secret:
         await digests.ensure_schedule(client, settings.temporal_task_queue)
     log.info("worker_started", task_queue=settings.temporal_task_queue)

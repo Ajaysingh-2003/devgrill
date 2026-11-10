@@ -12,6 +12,7 @@ with workflow.unsafe.imports_passed_through():
 from devgrill_worker.challenges import ChallengeRollover
 from devgrill_worker.digests import DigestSweep
 from devgrill_worker.postmortem_review import PostmortemReview
+from devgrill_worker.prewarm import PrewarmPool
 from devgrill_worker.sandbox_lifecycle import SandboxLifecycle
 from devgrill_worker.verify_run import VerifyRun
 
@@ -34,6 +35,7 @@ WORKFLOWS = [
     PostmortemReview,
     ChallengeRollover,
     DigestSweep,
+    PrewarmPool,
 ]
 #: Plain activities; the sandbox and AI ones are bound to their dependencies in __main__.
 ACTIVITIES = [pong]

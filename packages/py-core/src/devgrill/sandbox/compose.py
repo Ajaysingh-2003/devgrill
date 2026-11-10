@@ -277,12 +277,22 @@ class ComposeDriver:
         await asyncio.gather(*jobs)
 
     async def create(
-        self, spec: SandboxSpec, progress: Callable[[str], Awaitable[None]] | None = None
+        self,
+        spec: SandboxSpec,
+        progress: Callable[[str], Awaitable[None]] | None = None,
+        *,
+        ref: str | None = None,
+        repos: bool = True,
     ) -> SandboxHandle:
-        """Boot the sandbox. `progress` hears each boot step as it starts (the BootSequence)."""
+        """Boot the sandbox. `progress` hears each boot step as it starts (the BootSequence).
+
+        A pre-warmed sandbox (ADR 019) is booted under its own `ref`, before any attempt
+        exists, and without its git history: the history is dated relative to now, so it is
+        written when an attempt claims it (`init_repos`).
+        """
         report = progress or _no_progress
         bundle = spec.bundle
-        handle = SandboxHandle(spec.attempt_id, project_name(spec.attempt_id))
+        handle = SandboxHandle(spec.attempt_id, ref or project_name(spec.attempt_id))
         await self.destroy(handle)  # a retried activity starts from a clean slate
         await self.ensure_images(bundle)
         started = time.monotonic()
@@ -301,8 +311,9 @@ class ComposeDriver:
             for level in _levels(bundle.base_app):
                 await asyncio.gather(*(self._start_service(handle, spec, name) for name in level))
                 await asyncio.gather(*(self._wait_service(handle, name) for name in level))
-            await report("source")
-            await self._init_repos(handle, bundle)
+            if repos:
+                await report("source")
+                await self._init_repos(handle, bundle)
         except BaseException:
             await asyncio.shield(self.destroy(handle))
             raise
@@ -470,6 +481,20 @@ class ComposeDriver:
     @staticmethod
     def _repo(service: str) -> str:
         return f"/workspace/{service}"
+
+    async def init_repos(self, handle: SandboxHandle, bundle: Bundle) -> None:
+        """Write the source and its history into a sandbox booted with `repos=False`."""
+        await self._init_repos(handle, bundle)
+
+    async def ready(self, handle: SandboxHandle) -> bool:
+        """Every service is running, and those with a healthcheck are healthy."""
+        try:
+            services = await self.status(handle)
+        except DockerError:
+            return False
+        return bool(services) and all(
+            s["state"] == "running" and s["health"] in (None, "healthy") for s in services
+        )
 
     async def _init_repos(self, handle: SandboxHandle, bundle: Bundle) -> None:
         """The patchable services' source as git repos in the shell, with the scenario's history."""

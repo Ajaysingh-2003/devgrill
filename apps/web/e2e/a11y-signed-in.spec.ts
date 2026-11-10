@@ -56,6 +56,13 @@ test("an admin retires and restores a scenario, and the audit log shows it", asy
   await page.goto("/admin");
   const row = page.getByRole("row", { name: /ghost-reads/ });
   await row.getByRole("button", { name: "Retire: ghost-reads" }).click();
+  // Retiring takes it away from every player: it asks first, and Cancel changes nothing.
+  const confirm = page.getByRole("dialog", { name: "Retire ghost-reads?" });
+  await expect(confirm).toContainText("leaves the library");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(row.getByText("published", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Retire: ghost-reads" }).click();
+  await confirm.getByRole("button", { name: "Retire", exact: true }).click();
   await expect(row.getByText("retired", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Restore: ghost-reads" }).click();
   await expect(row.getByText("published", { exact: true })).toBeVisible();

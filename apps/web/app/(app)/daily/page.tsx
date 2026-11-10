@@ -33,7 +33,7 @@ async function Daily() {
   return (
     <section className="flex flex-col gap-4 rounded-md border border-border bg-surface p-6">
       <SevBadge sev={sevNumber(s.difficulty)} showName size="md" />
-      <h2 className="font-serif text-display-lg text-fg">{s.title}</h2>
+      <h2 className="text-heading-lg font-semibold tracking-tight text-fg">{s.title}</h2>
       <p className="text-body-lg text-fg-muted">{s.summary}.</p>
       <p className="text-body text-fg-muted">
         {daily.players ? `${formatCount(daily.players)} engineers have played it today. ` : ""}

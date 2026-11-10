@@ -101,6 +101,9 @@ jobs:
     # gateway, Temporal, Docker sandboxes): start, terminal, logs and metrics, roll back,
     # mitigated (detected), edit and deploy, the in-sandbox CLI, verify, debrief, postmortem.
     name: workspace · real sandbox, browser end to end
+    env:
+      # No pre-warmed pool here (ADR 019): this job's sandboxes are the ones it starts.
+      SANDBOX_PREWARM_DAILY: "0"
     # A run for one scenario (workflow_dispatch) tests that scenario only.
     if: ${{ !inputs.scenario }}
     runs-on: ubuntu-latest

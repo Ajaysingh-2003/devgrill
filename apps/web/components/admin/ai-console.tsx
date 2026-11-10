@@ -59,7 +59,7 @@ export async function AiSpend() {
                   <td className="px-3 py-2">{f.errors}</td>
                   <td className="px-3 py-2">{usd(f.cost_usd)}</td>
                   <td className="px-3 py-2 text-fg-muted">
-                    {f.input_tokens} / {f.output_tokens}
+                    {f.input_tokens.toLocaleString()} / {f.output_tokens.toLocaleString()}
                   </td>
                   <td className="px-3 py-2 text-fg-muted">
                     {f.p95_latency_ms == null ? "–" : `${f.p95_latency_ms} ms`}

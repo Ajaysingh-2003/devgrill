@@ -198,9 +198,14 @@ async def get_case_file(
         **_summary(row, result.score if result else None).model_dump(),
         story=row.spec.briefing.story,
         tools=tools,
-        # As in a live incident: the scenario's charts, else the base app's own order.
-        metrics=list(row.spec.charts)
-        or list(_bundle(settings.content_root, slug).base_app.metrics),
+        # As in a live incident: the scenario's charts, else the base app's own order; but only
+        # those the recording has values for (an empty chart says nothing).
+        metrics=[
+            m
+            for m in list(row.spec.charts)
+            or list(_bundle(settings.content_root, slug).base_app.metrics)
+            if any(s.values.get(m) is not None for s in evidence.samples)
+        ],
         slo={k: SloTarget(lt=v.lt, gt=v.gt) for k, v in slo.items()},
         deployable=sorted(evidence.deploys),
         host=row.spec.base_app,

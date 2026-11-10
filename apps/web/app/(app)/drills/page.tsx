@@ -95,12 +95,12 @@ async function SystemMap() {
                   <span className="text-body-lg font-semibold text-fg">{t.title}</span>
                   <span className="text-label text-fg-muted">
                     {t.scenario_count === 0
-                      ? "Scenarios coming soon"
+                      ? "Drills coming soon"
                       : t.progress
                         ? `${t.progress.solved} of ${t.scenario_count} solved${
                             t.progress.rating ? `, rating ${Math.round(t.progress.rating)}` : ""
                           }`
-                        : `${t.scenario_count} scenario${t.scenario_count === 1 ? "" : "s"}`}
+                        : `${t.scenario_count} drill${t.scenario_count === 1 ? "" : "s"}`}
                   </span>
                 </span>
                 {t.progress && t.scenario_count > 0 ? (

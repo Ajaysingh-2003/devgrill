@@ -66,6 +66,9 @@ async def test_anyone_can_list_and_open_them_with_no_answers_in_sight(api, seede
     assert "terminal" not in body["tools"]
     # The charts a live incident would lead with, not whatever sorts first.
     assert body["metrics"][0] == "p99_latency_ms"
+    # Only metrics the recording has values for: no empty charts.
+    lock = api.get("/v1/case-files/the-3am-table-lock").json()
+    assert lock["metrics"] and "price_mismatch_rate" not in lock["metrics"]
     # Stable, so a reload doesn't move the options under the reader.
     assert api.get(f"/v1/case-files/{SLUG}").json()["questions"] == body["questions"]
 

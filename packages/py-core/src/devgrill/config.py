@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     sandbox_cost_per_hour_usd: float = 0.012
     #: The probe image (platform-owned; runs scrapes, load and verifier checks).
     sandbox_probe_image: str = "devgrill/sandbox-probe:1"
+    #: Booted sandboxes of today's Daily drill kept ready to claim (ADR 019); 0 turns it off.
+    #: Each holds its base app's memory while it waits, outside `sandbox_max_live`.
+    sandbox_prewarm_daily: int = 1
 
     # ---- gateway (phase 4, ADR 014)
     #: Where the API reaches the gateway's internal sandbox-operations endpoints.

@@ -56,6 +56,7 @@ from devgrill.sandbox.lifecycle import (
 )
 from devgrill.sandbox.metrics import Scrape, evaluate_all, parse_text
 from devgrill.sandbox.verifier import Verifier, plan
+from devgrill_worker.prewarm import Pool, boot_key, is_warm
 
 log = structlog.get_logger(__name__)
 
@@ -149,10 +150,6 @@ def verify_run_id(attempt_id: str, run: int) -> uuid.UUID:
     return uuid.uuid5(uuid.UUID(attempt_id), f"verify-{run}")
 
 
-def handle_for(attempt_id: str) -> SandboxHandle:
-    return SandboxHandle(attempt_id, project_name(attempt_id))
-
-
 class HealthTracker:
     """Breached-then-recovered detection, from per-sample SLO checks (pure; unit-tested).
 
@@ -201,12 +198,14 @@ class SandboxActivities:
         valkey: Redis | None,
         bundle_loader: Callable[[str], Bundle] | None = None,
         store: ObjectStore | None = None,
+        pool: Pool | None = None,
     ) -> None:
         self.settings = settings
         self.driver = driver
         self.session_factory = session_factory
         self.valkey = valkey
         self.store = store
+        self.pool = pool
         self.recorder = EventRecorder(session_factory, valkey)
         self._load = bundle_loader or (lambda slug: load_bundle(settings.content_root, slug))
 
@@ -234,6 +233,28 @@ class SandboxActivities:
             await fire_trigger(session, attempt.id, state_trigger(target.value))
         await self.recorder.announce(attempt_id)
 
+    async def _handle(self, attempt_id: str) -> SandboxHandle:
+        """The attempt's sandbox: named after the attempt, unless it was claimed warm."""
+        async with self.session_factory() as session:
+            ref = await attempts.session_ref(session, uuid.UUID(attempt_id))
+        return SandboxHandle(attempt_id, ref or project_name(attempt_id))
+
+    async def _claim(self, inp: LifecycleInput, bundle: Bundle) -> str | None:
+        """A pre-warmed sandbox of this drill, if one is ready, healthy and still fits."""
+        if self.pool is None:
+            return None
+        claimed = await self.pool.claim(inp.scenario_slug, inp.attempt_id)
+        if claimed is None:
+            return None
+        handle = SandboxHandle(inp.attempt_id, claimed.ref)
+        if claimed.key == boot_key(bundle) and await self.driver.ready(handle):
+            log.info("sandbox.claimed_warm", attempt_id=inp.attempt_id, sandbox=claimed.ref)
+            return claimed.ref
+        log.warning("sandbox.warm_unusable", attempt_id=inp.attempt_id, sandbox=claimed.ref)
+        await self.driver.destroy(handle)
+        await self.pool.forget(claimed.ref)
+        return None
+
     @contextlib.asynccontextmanager
     async def _heartbeating(self, every_s: float = 10) -> AsyncIterator[None]:
         async def beat() -> None:
@@ -247,7 +268,7 @@ class SandboxActivities:
         finally:
             task.cancel()
 
-    async def _boot(self, inp: LifecycleInput) -> Provisioned:
+    async def _boot(self, inp: LifecycleInput, warm: str | None = None) -> Provisioned:
         bundle = self._load(inp.scenario_slug)
 
         async def step(name: str) -> None:
@@ -255,8 +276,14 @@ class SandboxActivities:
 
         async with self._heartbeating():
             await step("sandbox")
-            spec = SandboxSpec(inp.attempt_id, bundle, control_token=uuid.uuid4().hex)
-            handle = await self.driver.create(spec, progress=step)
+            if warm is not None:
+                # Booted ahead of time: only the history, dated from now, is still to write.
+                handle = SandboxHandle(inp.attempt_id, warm)
+                await step("source")
+                await self.driver.init_repos(handle, bundle)
+            else:
+                spec = SandboxSpec(inp.attempt_id, bundle, control_token=uuid.uuid4().hex)
+                handle = await self.driver.create(spec, progress=step)
             steps = sorted(bundle.scenario.faults, key=lambda s: s.at_seconds)
             await step("history")
             for fault in (s for s in steps if s.at_seconds <= 0):
@@ -273,20 +300,27 @@ class SandboxActivities:
     async def provision(self, inp: LifecycleInput) -> Provisioned:
         attempt_id = uuid.UUID(inp.attempt_id)
         expires = datetime.now(UTC) + timedelta(minutes=inp.ttl_minutes)
+        # A retried provision keeps the sandbox it already has (a claim happens once).
+        async with self._tx() as session:
+            had = await attempts.session_ref(session, attempt_id)
+        warm = had if had and is_warm(had) else None
+        if warm is None and had is None:
+            warm = await self._claim(inp, self._load(inp.scenario_slug))
         async with self._tx() as session:
             await attempts.open_session(
                 session,
                 attempt_id=attempt_id,
                 driver=SandboxDriver.COMPOSE,
-                external_ref=project_name(inp.attempt_id),
+                external_ref=warm or project_name(inp.attempt_id),
                 resources={
                     "tier": inp.tier,
                     "ttl_minutes": inp.ttl_minutes,
                     "idle_minutes": inp.idle_minutes,
+                    "prewarmed": warm is not None,
                 },
                 expires_at=expires,
             )
-        provisioned = await self._boot(inp)
+        provisioned = await self._boot(inp, warm)
         # The clock starts when the player can act, not when we started booting.
         expires = datetime.now(UTC) + timedelta(minutes=inp.ttl_minutes)
         async with self._tx() as session:
@@ -303,6 +337,16 @@ class SandboxActivities:
     @activity.defn(name="sandbox.reset")
     async def reset(self, inp: LifecycleInput) -> Provisioned:
         await self._event(inp.attempt_id, "sandbox", {"action": "reset", "status": "started"})
+        current = await self._handle(inp.attempt_id)
+        if is_warm(current.ref):
+            # A claimed warm sandbox has its own name: replace it with one named after the attempt.
+            await self.driver.destroy(current)
+            if self.pool is not None:
+                await self.pool.forget(current.ref)
+            async with self._tx() as session:
+                await attempts.set_session_ref(
+                    session, uuid.UUID(inp.attempt_id), project_name(inp.attempt_id)
+                )
         provisioned = await self._boot(inp)  # create() destroys the old one first
         async with self._tx() as session:
             # The SLO starts broken again: back to investigating.
@@ -315,7 +359,9 @@ class SandboxActivities:
     @activity.defn(name="sandbox.apply_fault")
     async def apply_fault(self, inp: ApplyFaultInput) -> None:
         bundle = self._load(inp.scenario_slug)
-        await self.driver.apply_fault(handle_for(inp.attempt_id), bundle, inp.use, dict(inp.params))
+        await self.driver.apply_fault(
+            await self._handle(inp.attempt_id), bundle, inp.use, dict(inp.params)
+        )
         await self._event(inp.attempt_id, "fault", {"use": inp.use})  # hidden from players
 
     @activity.defn(name="sandbox.set_state")
@@ -341,7 +387,7 @@ class SandboxActivities:
     async def monitor(self, inp: LifecycleInput) -> None:
         """Sample metrics every 2 s until cancelled: charts, history, mitigation detection."""
         bundle = self._load(inp.scenario_slug)
-        handle = handle_for(inp.attempt_id)
+        handle = await self._handle(inp.attempt_id)
         slo = bundle.scenario.slo
         tracker = HealthTracker(hold_s=slo.for_s if slo else 60)
         window: deque[Scrape] = deque(maxlen=WINDOW_SAMPLES + 1)
@@ -422,7 +468,7 @@ class SandboxActivities:
                     )
                 )
         await self._move(inp.attempt_id, AttemptState.VERIFYING)
-        await self.driver.stop_load(handle_for(inp.attempt_id))
+        await self.driver.stop_load(await self._handle(inp.attempt_id))
         await self._event(
             inp.attempt_id,
             "verify_progress",
@@ -439,7 +485,7 @@ class SandboxActivities:
     async def verify_probes(self, inp: ProbeGroupInput) -> None:
         """Run one group of probes; store each result (and its artifact) as it lands."""
         bundle = self._load(inp.scenario_slug)
-        handle = handle_for(inp.attempt_id)
+        handle = await self._handle(inp.attempt_id)
         wanted = [p for p in bundle.scenario.probes if p.key in inp.keys]
         run_id = uuid.UUID(inp.run_id)
 
@@ -555,7 +601,7 @@ class SandboxActivities:
         await self._move(inp.attempt_id, AttemptState.RESOLVED if passed else back)
         if not passed:
             bundle = self._load(inp.scenario_slug)
-            await self.driver.start_load(handle_for(inp.attempt_id), bundle)  # back to it
+            await self.driver.start_load(await self._handle(inp.attempt_id), bundle)  # back to it
         return passed
 
     @activity.defn(name="attempt.settle")
@@ -574,11 +620,13 @@ class SandboxActivities:
     @activity.defn(name="sandbox.teardown")
     async def teardown(self, inp: TeardownInput) -> None:
         attempt_id = uuid.UUID(inp.attempt_id)
-        handle = handle_for(inp.attempt_id)
+        handle = await self._handle(inp.attempt_id)
         cpu_seconds: float | None = None
         with contextlib.suppress(Exception):  # usage is best effort; destroy is not
             cpu_seconds = (await self.driver.usage(handle)).cpu_seconds
         await self.driver.destroy(handle)
+        if self.pool is not None and is_warm(handle.ref):
+            await self.pool.forget(handle.ref)
         async with self._tx() as session:
             await attempts.close_session(
                 session,

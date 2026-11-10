@@ -60,7 +60,7 @@ export function DrillBrowser({ drills, signedIn }: { drills: ScenarioCard[]; sig
             type="search"
             value={filters.q}
             onChange={(e) => set({ q: e.target.value })}
-            placeholder="Search by name or topic"
+            placeholder="Search by name or topic…"
             autoComplete="off"
             spellCheck={false}
             className="h-9 pl-8"

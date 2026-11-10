@@ -42,17 +42,17 @@ async function CaseFiles() {
   if (!items.length) {
     return <p className="text-body text-fg-muted">No case files yet. They arrive with the next release.</p>;
   }
-  const tracks = [...new Set(items.map((c) => c.track_title))];
+  const tracks = [...new Map(items.map((c) => [c.track_slug, c.track_title])).entries()];
   return (
     <div className="flex flex-col gap-8">
-      {tracks.map((track) => (
-        <section key={track} aria-labelledby={`track-${track}`} className="flex flex-col gap-2">
-          <h2 id={`track-${track}`} className="text-heading-sm font-semibold text-fg">
+      {tracks.map(([slug, track]) => (
+        <section key={slug} aria-labelledby={`track-${slug}`} className="flex flex-col gap-2">
+          <h2 id={`track-${slug}`} className="text-heading-md font-semibold text-fg">
             {track}
           </h2>
           <ul className="divide-y divide-border">
             {items
-              .filter((c) => c.track_title === track)
+              .filter((c) => c.track_slug === slug)
               .map((c) => (
                 <CaseRow key={c.slug} c={c} />
               ))}
