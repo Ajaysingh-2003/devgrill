@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { BRAND } from "@devgrill/config/brand";
 import { themeColors } from "@devgrill/tokens";
 import { ThemeProvider, themeInitScript } from "@devgrill/ui/theme";
@@ -19,7 +20,15 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * Every page renders per request (Phase 8, ADR 023): the strict CSP's nonce (proxy.ts) has to
+ * be on every script, and a prerendered shell can't carry one. Next.js reads the nonce from
+ * the request's CSP header and adds it to its own scripts.
+ */
+export const instant = false;
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  await connection();
   return (
     // The theme script sets class/data-motion before paint; React must not "fix" them.
     <html lang="en" suppressHydrationWarning className={fontVariables}>

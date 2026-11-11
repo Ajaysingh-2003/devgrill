@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           <li>
             <strong>What you do in a drill:</strong> the commands you type in the practice terminal, the files
             you change, what you write to your teammates and in your write-up, and the timeline of the
-            incident. It is how a drill is scored and how its debrief shows you what happened.
+            incident. It is how a drill is scored and how its results show you what happened.
           </li>
           <li>
             <strong>Your progress:</strong> ratings, streak, case file answers and your settings.
@@ -85,7 +85,7 @@ export default function PrivacyPage() {
           <li>Your account and progress: until you delete them.</li>
           <li>A guest&apos;s drills: 30 days.</li>
           <li>Terminal recordings: 90 days.</li>
-          <li>The timeline of each drill: 13 months; your score and debrief stay.</li>
+          <li>The timeline of each drill: 13 months; your score and results stay.</li>
           <li>Records of AI use (no content, for cost limits): 13 months.</li>
           <li>Records of emails sent: 90 days.</li>
           <li>AI debugging traces, when on: 30 days.</li>
