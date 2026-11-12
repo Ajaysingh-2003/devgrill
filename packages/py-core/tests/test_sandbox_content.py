@@ -309,3 +309,50 @@ def test_deploy_history_names_a_service_with_source(tmp_path: Path) -> None:
     path.write_text(text.replace("service: worker\n", "service: redis-db\n", 1), encoding="utf-8")
     with pytest.raises(ContentError, match="'redis-db', which has no source"):
         load_bundle(root, "orders-stuck-in-the-queue")
+
+
+def test_folder_hash_is_the_same_on_every_os(tmp_path: Path) -> None:
+    """Images are built on the host and checked in a Linux container: a folder must hash the
+    same in both. Order is by POSIX path bytes ("Dockerfile" before "dg-tool"), and CRLF is LF."""
+    import hashlib
+
+    from devgrill.sandbox.images import folder_hash
+
+    (tmp_path / "dg-tool").write_bytes(b"echo hi\r\n")
+    (tmp_path / "Dockerfile").write_bytes(b"FROM x\n")
+    expected = hashlib.sha256()
+    for name, data in (("Dockerfile", b"FROM x\n"), ("dg-tool", b"echo hi\n")):
+        expected.update(name.encode() + b"\0" + data + b"\0")
+    assert folder_hash(tmp_path) == expected.hexdigest()[:16]
+
+
+async def test_production_refuses_a_missing_or_stale_image_instead_of_building(
+    tmp_path: Path,
+) -> None:
+    """ADR 024: with building off, the worker checks each built image's content label and
+    says what to run; it never shells out to a build."""
+    from aiodocker.exceptions import DockerError
+
+    from devgrill.sandbox.driver import SandboxError
+    from devgrill.sandbox.images import HASH_LABEL, ensure_current, folder_hash
+
+    (tmp_path / "Dockerfile").write_text("FROM x\n", encoding="utf-8")
+
+    class Images:
+        def __init__(self, labels: dict[str, str] | None) -> None:
+            self.labels = labels
+
+        async def inspect(self, tag: str) -> dict[str, object]:
+            if self.labels is None:
+                raise DockerError(404, "no such image")
+            return {"Config": {"Labels": self.labels}}
+
+    class Docker:
+        def __init__(self, labels: dict[str, str] | None) -> None:
+            self.images = Images(labels)
+
+    await ensure_current(Docker({HASH_LABEL: folder_hash(tmp_path)}), "x:1", tmp_path)  # type: ignore[arg-type]
+    with pytest.raises(SandboxError, match=r"missing.*devgrill_content.cli build"):
+        await ensure_current(Docker(None), "x:1", tmp_path)  # type: ignore[arg-type]
+    with pytest.raises(SandboxError, match="out of date"):
+        await ensure_current(Docker({HASH_LABEL: "stale"}), "x:1", tmp_path)  # type: ignore[arg-type]

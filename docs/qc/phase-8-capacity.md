@@ -58,7 +58,7 @@ Each of these was found by running it, and is now fixed:
 |---|---|
 | **The API starved:** with sandboxes saturating the CPU, it stopped answering at 10 sessions. Docker weights CPU per container, so ~10 containers per sandbox outweighed one API | Sandbox containers at the minimum CPU weight (`CpuShares` 2, cgroup weight 1, against the platform's 39). They use whatever the platform doesn't (ADR 020) |
 | **Page-load bursts queued behind one process** | `API_WORKERS`: 4 processes in prod-local (1 in dev, for auto-reload). A single request takes 8.5 ms; 50 at once, inside the container: median 160 ms |
-| **The worker image couldn't build a drill's images** | The Docker CLI and buildx in the platform image |
+| **The worker image couldn't build a drill's images** | Built at deploy time on the host instead; the production worker only checks them (ADR 024) |
 | **The test's own first load model** pinged activity every 2 s and reloaded the page every iteration, 30 to 60 times what the workspace does | Paced like the workspace (above) |
 
 ## What it means

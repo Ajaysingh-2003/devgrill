@@ -5,8 +5,6 @@
 # OpenTelemetry (traces to the observability service) and Sentry (off unless SENTRY_DSN).
 
 FROM ghcr.io/astral-sh/uv:0.13.0 AS uv
-# The Docker CLI and BuildKit: the worker builds each drill's images (devgrill/sandbox/images.py).
-FROM docker:29.9.2-cli AS docker
 
 FROM python:3.14-slim AS build
 COPY --from=uv /uv /usr/local/bin/uv
@@ -40,8 +38,6 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     && rm -rf /var/lib/apt/lists/* \
     && (python -m pip uninstall -y pip setuptools wheel || true)
 COPY --from=build /app/.venv /app/.venv
-COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 # What runs from the checkout at run time: migrations, scenario content, the probe's build.
 COPY apps/api/alembic.ini apps/api/alembic.ini
 COPY apps/api/migrations apps/api/migrations

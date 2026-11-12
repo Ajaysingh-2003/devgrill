@@ -25,7 +25,7 @@ Phase 8 asks for two things:
   - a healthcheck on every service the next one needs.
   - It runs beside the dev stack, with its own volumes and ports.
 - **Docker socket:** the worker and gateway get it, because they create and exec into sandboxes. They are the platform's own containers; a sandbox never gets it (ADR 020).
-- **The Docker CLI in the platform image:** the worker builds a drill's images itself (`docker build` with BuildKit) when they are missing or changed. A fresh server has none, so the image carries the CLI and buildx (copied from `docker:29.9.2-cli`).
+- **Drill images are built at deploy time, on the host:** `prod-up` runs `devgrill-content build` before the stack starts. In production the worker only checks each image exists and matches its content (`SANDBOX_BUILD_IMAGES=false`) and carries no build tools. A runtime build would need the Docker CLI and buildx in the image, and buildx carried known vulnerabilities with no fixed release. In dev the worker still builds what's missing.
 - **Behind a proxy, a request's URL is the server's bind address,** not the site's. Redirects and the proxy's Origin check use the configured public origin (`BETTER_AUTH_URL`) instead, and the API trusts `X-Forwarded-For` only from its configured peers.
 - **Behind a TLS-intercepting proxy** (this office network), the web build takes the proxy's CA as a build secret, never kept in a layer.
 

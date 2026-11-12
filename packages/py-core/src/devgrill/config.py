@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     #: Booted sandboxes of today's Daily drill kept ready to claim (ADR 019); 0 turns it off.
     #: Each holds its base app's memory while it waits, outside `sandbox_max_live`.
     sandbox_prewarm_daily: int = 1
+    #: Build a drill's images when they're missing or changed (dev). Production builds them at
+    #: deploy time on the host and turns this off: the worker then needs no build tools.
+    sandbox_build_images: bool = True
 
     # ---- gateway (phase 4, ADR 014)
     #: Where the API reaches the gateway's internal sandbox-operations endpoints.

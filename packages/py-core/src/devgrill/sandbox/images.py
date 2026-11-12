@@ -21,8 +21,12 @@ _SKIP = {"__pycache__", ".git", ".venv", "node_modules"}
 
 
 def folder_hash(folder: Path) -> str:
+    """The same on every OS: files in byte order of their relative POSIX paths, LF endings.
+    (Sorting Path objects doesn't do that: Windows paths compare without case, so a folder
+    hashed differently on the host than in a Linux container.)"""
     digest = hashlib.sha256()
-    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+    files = (p for p in folder.rglob("*") if p.is_file())
+    for path in sorted(files, key=lambda p: p.relative_to(folder).as_posix()):
         if _SKIP.intersection(path.relative_to(folder).parts):
             continue
         digest.update(path.relative_to(folder).as_posix().encode())
@@ -70,6 +74,18 @@ async def ensure_built(docker: aiodocker.Docker, tag: str, folder: Path) -> bool
         return False
     await build_image(tag, folder, content_hash=wanted)
     return True
+
+
+async def ensure_current(docker: aiodocker.Docker, tag: str, folder: Path) -> None:
+    """Refuse unless `tag` exists and was built from `folder` as it is now (production: images
+    are built at deploy time, on the host, and the worker never builds; ADR 024)."""
+    labels = await _image_labels(docker, tag)
+    if labels is None or labels.get(HASH_LABEL) != folder_hash(folder):
+        state = "missing" if labels is None else "out of date"
+        raise SandboxError(
+            f"image {tag} is {state}: build the drill images on the host"
+            " (`uv run python -m devgrill_content.cli build`; `just prod-up` does it)"
+        )
 
 
 async def ensure_pulled(docker: aiodocker.Docker, image: str) -> bool:

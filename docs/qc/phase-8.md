@@ -37,7 +37,8 @@ Each of these worked in dev and broke only once the app ran as built images behi
 | The same mistake in the proxy's CSRF check | `Origin` was compared with the request's own (internal) origin, so every write through `/api/v1` would have been refused | Compared with the public origin |
 | Every rate limit was global | All browser traffic reaches the API from one address (also found by the review, F1) | The browser's address is forwarded and trusted only from the web server |
 | Seeding failed in the image | It checks drill patches with `git apply` | git in the platform image |
-| The worker couldn't build a drill's images | It shells out to `docker build` | The Docker CLI and buildx in the platform image |
+| The worker couldn't build a drill's images | It shells out to `docker build`, and the image has no Docker CLI. Adding the CLI brought buildx's unfixed vulnerabilities into the image scan | Drill images are built at deploy time on the host (`prod-up`); in production the worker only checks them (`SANDBOX_BUILD_IMAGES=false`) |
+| The worker kept rebuilding images the host had built | The content hash sorted paths without case on Windows and with case on Linux, so the same folder hashed differently | Sorted by POSIX path bytes everywhere, with a test |
 | The web image build failed on this network | The office proxy re-signs TLS, and the image doesn't trust it | The proxy's CA as an optional build secret (infra/docker/README.md) |
 | The delete button failed contrast in dark mode | The UI kit's `destructive` variant | A danger outline in contrast-checked tokens |
 

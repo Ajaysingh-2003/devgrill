@@ -1,6 +1,7 @@
 """The production-shaped local stack (docs/runbooks/prod-local.md).
 
-  uv run python scripts/prod_local.py up      build the images, migrate, seed, start everything
+  uv run python scripts/prod_local.py up      build the drill images here, then the stack's;
+                                              migrate, seed, start everything
   uv run python scripts/prod_local.py down    stop it (data is kept)
   uv run python scripts/prod_local.py e2e     run the browser e2e suite against it, then put it
                                               back as it was (its own database, devgrill_e2e)
@@ -58,8 +59,14 @@ def playwright_cli() -> Path:
     return found[-1]
 
 
+def drill_images() -> None:
+    """Every drill's images, built here on the host: the stack's worker only checks them."""
+    run(["uv", "run", "python", "-m", "devgrill_content.cli", "build"])
+
+
 def up() -> None:
     ensure_ca()
+    drill_images()
     compose(BASE, "up", "-d", "--build", "--wait")
     print(
         "\nhttps://devgrill.localhost is up (trust Caddy's root once: docs/runbooks/prod-local.md)"
@@ -73,6 +80,7 @@ def down() -> None:
 def e2e() -> None:
     ensure_ca()
     env = {"E2E_TARGET": "prod-local", "E2E_ADMIN_GITHUB_IDS": mock_github_id("octo-admin")}
+    drill_images()
     # The e2e database first (migrated and seeded from here), then the stack pointed at it.
     compose(BASE, "up", "-d", "--wait", "postgres", "valkey")
     run(["node", "e2e/prepare-db.mjs"], cwd=WEB, env=env)

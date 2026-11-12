@@ -30,6 +30,9 @@ x-platform: &platform
     API_HOST: 0.0.0.0
     API_PORT: "8000"
     API_WORKERS: "4"
+    # Drill images are built on the host before the stack starts (prod_local.py up): the
+    # worker only checks them and needs no build tools (ADR 024).
+    SANDBOX_BUILD_IMAGES: "false"
     GATEWAY_HOST: 0.0.0.0
     GATEWAY_PORT: "8100"
     API_CORS_ORIGINS: https://devgrill.localhost

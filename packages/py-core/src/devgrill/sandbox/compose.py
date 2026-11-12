@@ -47,7 +47,7 @@ from devgrill.sandbox.driver import (
     SandboxHandle,
     SandboxSpec,
 )
-from devgrill.sandbox.images import ensure_built, ensure_pulled
+from devgrill.sandbox.images import ensure_built, ensure_current, ensure_pulled
 
 log = structlog.get_logger(__name__)
 
@@ -179,8 +179,11 @@ class ComposeDriver:
         probe_image: str = "devgrill/sandbox-probe:1",
         probe_build_dir: Path | None = None,
         healthy_timeout_s: int = 120,
+        build_images: bool = True,
     ) -> None:
         self._docker = docker or aiodocker.Docker()
+        #: Off in production: images come built from the host, and a missing one is an error.
+        self._build_images = build_images
         self._probe_image = probe_image
         self._probe_build_dir = probe_build_dir
         self._healthy_timeout_s = healthy_timeout_s
@@ -314,13 +317,15 @@ class ComposeDriver:
             if svc.image_from:
                 continue  # the service it borrows from builds the image
             if svc.build:
+                ensure = ensure_built if self._build_images else ensure_current
                 jobs.append(
-                    ensure_built(self._docker, app.image_for(name), bundle.base_app_dir / svc.build)
+                    ensure(self._docker, app.image_for(name), bundle.base_app_dir / svc.build)
                 )
             else:
                 jobs.append(ensure_pulled(self._docker, app.image_for(name)))
         if self._probe_build_dir is not None:
-            jobs.append(ensure_built(self._docker, self._probe_image, self._probe_build_dir))
+            ensure = ensure_built if self._build_images else ensure_current
+            jobs.append(ensure(self._docker, self._probe_image, self._probe_build_dir))
         else:
             jobs.append(ensure_pulled(self._docker, self._probe_image))
         await asyncio.gather(*jobs)

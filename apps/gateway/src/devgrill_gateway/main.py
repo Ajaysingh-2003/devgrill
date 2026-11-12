@@ -175,6 +175,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     driver = getattr(app.state, "driver", None) or ComposeDriver(
         probe_image=settings.sandbox_probe_image,
         probe_build_dir=PROBE_BUILD_DIR if HAVE_PROBE_SOURCE else None,
+        build_images=settings.sandbox_build_images,
     )
     recorder = EventRecorder(session_factory, valkey)
     ops = Operations(

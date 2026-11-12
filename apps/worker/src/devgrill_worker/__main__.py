@@ -42,6 +42,7 @@ async def run_worker() -> None:
         probe_image=settings.sandbox_probe_image,
         probe_build_dir=PROBE_BUILD_DIR if HAVE_PROBE_SOURCE else None,
         healthy_timeout_s=settings.sandbox_provision_timeout_s,
+        build_images=settings.sandbox_build_images,
     )
     session_factory = db.create_session_factory(engine)
     pool = prewarm.Pool(valkey)
