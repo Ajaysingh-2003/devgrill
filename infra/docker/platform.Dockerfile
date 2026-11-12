@@ -33,9 +33,12 @@ FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/app/.venv/bin:$PATH \
     DEVGRILL_ENV=prod LOG_FORMAT=json
 WORKDIR /app
-# git: seeding checks that every drill's patches apply (`git apply --check`).
-RUN apt-get update && apt-get install -y --no-install-recommends git \
-    && rm -rf /var/lib/apt/lists/*
+# Security updates for the base, and git: seeding checks that every drill's patches apply
+# (`git apply --check`). The base image's own pip goes: the app runs from its venv, and pip's
+# vendored copies (urllib3, msgpack) are what the image scan flags otherwise.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && (python -m pip uninstall -y pip setuptools wheel || true)
 COPY --from=build /app/.venv /app/.venv
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
