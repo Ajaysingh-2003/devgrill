@@ -1,0 +1,31 @@
+# The production-shaped stack, set up for the browser e2e suite (just prod-e2e): its own
+# database and Valkey db, the mock GitHub on the host, and the same test settings as
+# apps/web/e2e/stack.mjs. Layered on docker-compose.prod-local.yml.
+x-e2e: &e2e
+  DATABASE_URL: postgresql+asyncpg://devgrill:devgrill@postgres:5432/devgrill_e2e
+  VALKEY_URL: redis://valkey:6379/14
+  ADMIN_GITHUB_IDS: ${E2E_ADMIN_GITHUB_IDS:?set by just prod-e2e}
+  RATE_LIMIT_DEFAULT: "5000"
+  OPENAI_API_KEY: ""
+  LANGFUSE_HOST: ""
+  SANDBOX_PREWARM_DAILY: "0"
+
+x-e2e-web: &e2e-web
+  DATABASE_URL: postgresql+asyncpg://devgrill:devgrill@postgres:5432/devgrill_e2e
+  # The browser (on this machine) reaches the mock on localhost; the web container on
+  # host.docker.internal (the host can't use that address itself: its firewall).
+  GITHUB_OAUTH_URL: http://localhost:3999
+  GITHUB_OAUTH_SERVER_URL: http://host.docker.internal:3999
+  GITHUB_API_URL: http://host.docker.internal:3999
+  GITHUB_CLIENT_ID: e2e-client
+  GITHUB_CLIENT_SECRET: e2e-secret
+  AUTH_COOKIE_CACHE_SECONDS: "0"
+  AUTH_RATE_LIMIT: "off"
+
+services:
+  api: { environment: *e2e }
+  worker: { environment: *e2e }
+  gateway: { environment: *e2e }
+  migrate: { environment: *e2e }
+  web: { environment: *e2e-web }
+  auth-migrate: { environment: *e2e-web }

@@ -16,6 +16,10 @@ def main() -> None:
         port=int(os.environ.get("API_PORT", "8000")),
         reload=reload,
         reload_dirs=["apps/api/src", "packages/py-core/src"] if reload else None,
+        # Processes outside dev (reload needs one): a burst of page loads is served in parallel,
+        # not queued behind one event loop (Phase 8 capacity test). State is shared through
+        # Postgres and Valkey; nothing lives in one process that another needs.
+        workers=None if reload else int(os.environ.get("API_WORKERS", "1")),
     )
 
 

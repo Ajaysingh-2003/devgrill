@@ -1,0 +1,18 @@
+# Caddy for the production-shaped local stack (docker-compose.prod-local.yml).
+# HTTPS from Caddy's own local CA: trust its root once (docs/runbooks/prod-local.md).
+{
+	local_certs
+	admin off
+}
+
+devgrill.localhost {
+	encode zstd gzip
+	# Caddy sets X-Forwarded-For to the browser's address and ignores one the browser sent:
+	# the web server passes it on, and the API rate-limits by it.
+	reverse_proxy web:3000
+}
+
+gateway.devgrill.localhost {
+	# Terminal and telemetry WebSockets.
+	reverse_proxy gateway:8100
+}

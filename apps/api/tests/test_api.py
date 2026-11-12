@@ -288,6 +288,7 @@ ADMIN_ROUTES = [
     ("POST", "/v1/admin/scenarios/{slug}/actions/{action}"),
     ("GET", "/v1/admin/scenarios/{slug}/report"),
     ("GET", "/v1/admin/analytics/scenarios"),
+    ("GET", "/v1/admin/feedback"),
     ("GET", "/v1/admin/users"),
     ("PUT", "/v1/admin/users/{user_id}/roles"),
     ("GET", "/v1/admin/audit"),
@@ -323,8 +324,14 @@ def test_admin_routes_need_the_admin_role(
     assert api.request(method, url, json=body).status_code == 401
     rando = auth(uuid.uuid4(), login="rando")
     assert api.request(method, url, json=body, headers=rando).status_code == 403
-    # ADMIN_GITHUB_LOGINS=root-admin grants the role on first sign-in.
-    admin = api.request(method, url, json=body, headers=auth(uuid.uuid4(), login="root-admin"))
+    # A login in the token is never enough (it can be renamed and reused: review F3).
+    claimed = auth(uuid.uuid4(), login="root-admin")
+    assert api.request(method, url, json=body, headers=claimed).status_code == 403
+    # ADMIN_GITHUB_IDS=4242: the sign-in hook, which knows the GitHub account id, grants it.
+    admin_id = uuid.uuid4()
+    hook = {"user_id": str(admin_id), "login": "anything", "github_id": "4242"}
+    assert api.post("/internal/profiles", **_signed(hook)).status_code == 200  # type: ignore[arg-type]
+    admin = api.request(method, url, json=body, headers=auth(admin_id, login="anything"))
     assert admin.status_code == ADMIN_OK.get(path, 200)
 
 
@@ -350,8 +357,10 @@ def test_admin_route_list_is_complete(api: TestClient) -> None:
     assert admin == set(ADMIN_ROUTES)
 
 
-def test_admin_scenarios_lists_every_status(api: TestClient, seeded: AsyncSession, auth) -> None:  # type: ignore[no-untyped-def]
-    body = api.get("/v1/admin/scenarios", headers=auth(uuid.uuid4(), login="root-admin")).json()
+def test_admin_scenarios_lists_every_status(
+    api: TestClient, seeded: AsyncSession, auth, root_admin
+) -> None:  # type: ignore[no-untyped-def]
+    body = api.get("/v1/admin/scenarios", headers=root_admin()).json()
     assert len(body["items"]) == SCENARIOS
     assert all(item["version"] == 1 for item in body["items"])
 
@@ -406,6 +415,36 @@ def test_rate_limit_returns_429_with_retry_after(api_settings, signer, db_engine
         limited = client.get("/v1/tracks")
         assert limited.json()["code"] == "rate_limited"
         assert int(limited.headers["retry-after"]) > 0
+
+
+def test_rate_limits_are_per_client_behind_the_web_server(api_settings, signer, db_engine) -> None:  # type: ignore[no-untyped-def]
+    """Phase 8 review F1: every browser request reaches the API from the web server, so the
+    limit must key on the browser's address it forwards, and only a trusted peer may say it."""
+    from devgrill_api.auth.jwks import JwksCache
+    from devgrill_api.main import create_app
+
+    def run(trusted: str) -> tuple[list[int], list[int]]:
+        settings = api_settings.model_copy(
+            update={"rate_limit_default": 2, "forwarded_allow_ips": trusted}
+        )
+        app = create_app(settings)
+        app.state.jwks = JwksCache(signer.fetch)
+        with TestClient(app) as client:
+            assert client.portal is not None
+            client.portal.call(app.state.valkey.flushdb)
+
+            def get(ip: str) -> int:
+                return client.get("/v1/tracks", headers={"x-forwarded-for": ip}).status_code
+
+            noisy = [get("203.0.113.7") for _ in range(3)]
+            quiet = [get("198.51.100.9") for _ in range(2)]
+        return noisy, quiet
+
+    # The test client's peer is trusted (as the web server is): one noisy player only.
+    assert run("*") == ([200, 200, 429], [200, 200])
+    # From an untrusted peer the header is ignored: everyone shares the peer's bucket.
+    noisy, quiet = run("127.0.0.1")
+    assert noisy == [200, 200, 429] and quiet == [429, 429]
 
 
 def test_guest_token_issuance_has_a_strict_bucket(api: TestClient, seeded: AsyncSession) -> None:

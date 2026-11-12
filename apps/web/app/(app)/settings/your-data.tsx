@@ -7,6 +7,9 @@ import { Button } from "@devgrill/ui/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { deleteAccount, type DeleteRefused } from "./actions";
 
+/** A destructive action in the danger colour, with text that passes contrast in both themes. */
+const DANGER = "border-danger-text text-danger-text hover:bg-danger-subtle";
+
 /** Settings > Your data: download everything, or delete the account (ADR 022). */
 export function YourData({ handle }: { handle: string }) {
   const router = useRouter();
@@ -84,7 +87,12 @@ export function YourData({ handle }: { handle: string }) {
                   Sign in again
                 </Button>
               ) : (
-                <Button type="submit" variant="destructive" disabled={pending || typed.trim() !== handle}>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className={DANGER}
+                  disabled={pending || typed.trim() !== handle}
+                >
                   <Trash2 aria-hidden="true" />
                   {pending ? "Deleting…" : "Delete my account"}
                 </Button>
@@ -103,7 +111,7 @@ export function YourData({ handle }: { handle: string }) {
             </div>
           </form>
         ) : (
-          <Button type="button" variant="destructive" className="w-fit" onClick={() => setOpen(true)}>
+          <Button type="button" variant="outline" className={`w-fit ${DANGER}`} onClick={() => setOpen(true)}>
             <Trash2 aria-hidden="true" />
             Delete my account
           </Button>

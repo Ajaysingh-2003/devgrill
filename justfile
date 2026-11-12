@@ -68,6 +68,17 @@ dev: deps-up db-migrate
 run +names:
     uv run python scripts/dev.py {{names}}
 
+# Production-shaped stack: built images behind Caddy at https://devgrill.localhost.
+prod-up:
+    uv run python scripts/prod_local.py up
+
+prod-down:
+    uv run python scripts/prod_local.py down
+
+# The browser e2e suite against the production-shaped stack (its own e2e database).
+prod-e2e *args:
+    uv run python scripts/prod_local.py e2e {{args}}
+
 # Execute the Temporal PingWorkflow once (needs a running worker).
 ping:
     uv run python -m devgrill_worker ping
@@ -86,6 +97,14 @@ db-migrate:
 # Load content/ (tracks, topics, scenarios) into the database. Safe to re-run.
 db-seed:
     uv run python -m devgrill_content.cli seed
+
+# Back up the devgrill database to backups/ (docs/runbooks/backup-restore.md).
+db-backup:
+    uv run python scripts/db_backup.py backup
+
+# Restore drill: back up, restore into a brand-new container, compare every table, time it.
+db-drill:
+    uv run python scripts/db_backup.py drill
 
 # Roll back one migration.
 db-downgrade:

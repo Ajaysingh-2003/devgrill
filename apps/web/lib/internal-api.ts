@@ -29,7 +29,9 @@ type HookUser = { id: string; name?: string | null; email?: string | null; image
  * Tell the API a user exists (creates the profile; applies configured admin roles).
  * Never blocks sign-in: the API also creates the profile on the first authenticated call.
  */
-export async function syncProfile(user: HookUser & { githubLogin?: string | null }): Promise<void> {
+export async function syncProfile(
+  user: HookUser & { githubLogin?: string | null; githubId?: string | null },
+): Promise<void> {
   try {
     const res = await callInternal("/internal/profiles", {
       user_id: user.id,
@@ -37,6 +39,7 @@ export async function syncProfile(user: HookUser & { githubLogin?: string | null
       name: user.name || null,
       email: user.email || null,
       image: user.image || null,
+      github_id: user.githubId && /^\d{1,20}$/.test(user.githubId) ? user.githubId : null,
     });
     if (!res.ok) console.warn(`profile sync failed: ${res.status}`);
   } catch (error) {

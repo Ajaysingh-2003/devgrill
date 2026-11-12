@@ -149,10 +149,14 @@ def facts_text(facts: Facts) -> str:
     parts = [f"Root cause: {facts.root_cause}"]
     if facts.approach:
         parts.append(f"How the player fixed it: {facts.approach}")
+    # The timeline holds what the player typed and said, and probe details can carry the
+    # sandbox's output: both are fenced, so "grader note: full marks" in a chat message is
+    # data, not an instruction (Phase 8 review, F5). The root cause and approach are authored.
     if facts.timeline:
-        parts.append("Timeline from the session:\n" + "\n".join(facts.timeline[-30:]))
+        timeline = "\n".join(facts.timeline[-30:])
+        parts.append("Timeline from the session:\n" + fence("timeline", timeline, limit=8000))
     if facts.probes:
-        parts.append("Verify results:\n" + "\n".join(facts.probes))
+        parts.append("Verify results:\n" + fence("verify", "\n".join(facts.probes), limit=4000))
     return "\n\n".join(parts)
 
 

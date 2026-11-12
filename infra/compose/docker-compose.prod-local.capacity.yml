@@ -1,0 +1,17 @@
+# The production-shaped stack for the capacity test (scripts/capacity.py): the fleet cap and
+# the free-minutes budget out of the way so the machine is what runs out, no pre-warmed
+# sandbox, no AI spend, and the API on a loopback port for the test driver.
+x-capacity: &capacity
+  SANDBOX_MAX_LIVE: "40"
+  SANDBOX_DAILY_MINUTES_BUDGET: "100000"
+  SANDBOX_PREWARM_DAILY: "0"
+  SANDBOX_GUEST_SCENARIOS: ttl-zero
+  OPENAI_API_KEY: ""
+  LANGFUSE_HOST: ""
+
+services:
+  api:
+    environment: *capacity
+    ports: ["127.0.0.1:18000:8000"]
+  worker: { environment: *capacity }
+  gateway: { environment: *capacity }

@@ -59,12 +59,19 @@ class Settings(BaseSettings):
     internal_hmac_secret: str = ""
     guest_token_secret: str = ""
     guest_token_ttl_days: int = 30
-    admin_github_logins: str = ""
+    #: GitHub's numeric account ids (comma-separated) made admins at sign-in: an id never
+    #: changes hands, a login can be renamed and claimed by someone else (Phase 8 review, F3).
+    #: Bootstrap only: removing an id here doesn't take the role away (do that in the console).
+    admin_github_ids: str = ""
 
     # ---- rate limits (requests per window, per user or per IP)
     rate_limit_default: int = 300
     rate_limit_window_s: int = 60
     rate_limit_enabled: bool = True
+    #: Peers trusted to say who the client is (X-Forwarded-For): the web server, which
+    #: forwards the browser's address. Rate limits key on it (Phase 8 review, F1). Comma
+    #: separated, or "*" where only the platform's own containers can reach the API.
+    forwarded_allow_ips: str = "127.0.0.1,::1"
 
     # ---- sandboxes (ADR 007, ADR 013)
     sandbox_driver: Literal["compose"] = "compose"
@@ -153,10 +160,8 @@ class Settings(BaseSettings):
         return frozenset(s.strip() for s in self.sandbox_guest_scenarios.split(",") if s.strip())
 
     @property
-    def admin_logins(self) -> frozenset[str]:
-        return frozenset(
-            login.strip().lower() for login in self.admin_github_logins.split(",") if login.strip()
-        )
+    def admin_ids(self) -> frozenset[str]:
+        return frozenset(i.strip() for i in self.admin_github_ids.split(",") if i.strip())
 
     def require_secrets(self) -> None:
         """Refuse to start outside dev/test with missing signing secrets."""

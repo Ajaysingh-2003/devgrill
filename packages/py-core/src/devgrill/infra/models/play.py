@@ -155,6 +155,29 @@ class CodeChange(Base):
     deploy_ok: Mapped[bool | None]
 
 
+class DrillFeedback(Base):
+    """A player's read of a drill once it's over (Phase 8 playtest): the content checklist's
+    three questions (PLAN §7: story clarity, clue fairness, verify fairness), 1 to 5, and an
+    optional note. One per attempt; saving again replaces it."""
+
+    __tablename__ = "drill_feedback"
+    __table_args__ = (
+        CheckConstraint(
+            "story_clear BETWEEN 1 AND 5 AND clues_fair BETWEEN 1 AND 5"
+            " AND check_fair BETWEEN 1 AND 5",
+            name="scores_1_to_5",
+        ),
+    )
+
+    attempt_id: Mapped[uuid.UUID] = mapped_column(fk("attempts.id"), primary_key=True)
+    story_clear: Mapped[int] = mapped_column(SmallInteger)
+    clues_fair: Mapped[int] = mapped_column(SmallInteger)
+    check_fair: Mapped[int] = mapped_column(SmallInteger)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[CreatedAt]
+    updated_at: Mapped[UpdatedAt]
+
+
 class WarRoomMessage(Base):
     __tablename__ = "war_room_messages"
     __table_args__ = (Index("ix_war_room_messages_attempt_id_ts", "attempt_id", "ts"),)

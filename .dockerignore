@@ -1,0 +1,21 @@
+# Docker build context for infra/docker/*.Dockerfile (prod-local). Secrets never go in an image:
+# .env is read at run time by docker compose, not built in.
+.env
+.env.*
+!.env.example
+infra/docker/extra-ca.pem
+.git
+**/node_modules
+**/.next
+**/.turbo
+.venv
+**/__pycache__
+**/.pytest_cache
+.ruff_cache
+backups
+content/.reports
+apps/web/test-results
+apps/web/playwright-report
+storybook-static
+*.log
+Ajay_Singh_Dinghi_Resume_AIML.*

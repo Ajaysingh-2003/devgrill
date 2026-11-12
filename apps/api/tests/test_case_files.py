@@ -239,3 +239,24 @@ async def test_with_ai_off_the_answers_still_work(api, seeded, auth) -> None:  #
     review = api.post(f"/v1/case-files/{SLUG}/review", json={"write_up": WRITE_UP}, headers=headers)
     assert (review.status_code, review.json()["code"]) == (503, "ai_unavailable")
     assert await seeded.scalar(select(CaseFilePlay.reviewed_at)) is None
+
+
+async def test_one_review_at_a_time_per_player(api, seeded, auth) -> None:  # type: ignore[no-untyped-def]
+    """Phase 8 review F6: the allowance is checked before the model call and spent after it,
+    so a second request while one is being written is refused, not run twice."""
+    use_content(api)
+    use(api, FakeLlm({"case_review": [CaseReviewOutput(note="Good.")]}))
+    user = uuid.uuid4()
+    headers = auth(user)
+    api.post(f"/v1/case-files/{SLUG}/answers", json=right_answers(), headers=headers)
+    assert api.portal is not None
+    valkey = api.app.state.valkey  # type: ignore[attr-defined]
+    # As if another request of this player's were mid-review.
+    api.portal.call(valkey.set, f"case-review:{user}", "1")
+    busy = api.post(f"/v1/case-files/{SLUG}/review", json={"write_up": WRITE_UP}, headers=headers)
+    assert (busy.status_code, busy.json()["code"]) == (409, "review_in_progress")
+    api.portal.call(valkey.delete, f"case-review:{user}")
+    done = api.post(f"/v1/case-files/{SLUG}/review", json={"write_up": WRITE_UP}, headers=headers)
+    assert done.status_code == 200
+    # The lock goes with the request.
+    assert api.portal.call(valkey.exists, f"case-review:{user}") == 0

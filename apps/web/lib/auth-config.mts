@@ -66,6 +66,10 @@ async function githubUserInfo(accessToken: string) {
 export function authConfig() {
   const baseURL = env("BETTER_AUTH_URL", "http://localhost:3000");
   const oauthBase = env("GITHUB_OAUTH_URL", "https://github.com");
+  // The browser goes to the authorize page; the server swaps the code for a token. Same host
+  // for real GitHub; the prod-local e2e run's mock GitHub is localhost to the browser but
+  // host.docker.internal to the web container.
+  const oauthServerBase = env("GITHUB_OAUTH_SERVER_URL", oauthBase);
   return {
     appName: "DevGrill",
     baseURL,
@@ -94,7 +98,7 @@ export function authConfig() {
       additionalFields: {
         // Set from the GitHub profile when the account is created (input: false would also
         // drop it there). Never changeable afterwards: see the user.update hook in lib/auth.ts,
-        // because the API grants admin roles by GitHub login.
+        // (it is the handle a profile starts with). Admin roles go by the GitHub account id.
         githubLogin: { type: "string", required: false, input: true },
       },
     },
@@ -120,7 +124,7 @@ export function authConfig() {
             clientId: env("GITHUB_CLIENT_ID"),
             clientSecret: env("GITHUB_CLIENT_SECRET"),
             authorizationUrl: `${oauthBase}/login/oauth/authorize`,
-            tokenUrl: `${oauthBase}/login/oauth/access_token`,
+            tokenUrl: `${oauthServerBase}/login/oauth/access_token`,
             scopes: ["read:user", "user:email"],
             getUserInfo: (tokens) => githubUserInfo(tokens.accessToken ?? ""),
             mapProfileToUser: (profile) => ({ githubLogin: String(profile.login ?? "") }),

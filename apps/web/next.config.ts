@@ -13,6 +13,11 @@ if (existsSync(rootEnv)) {
 }
 
 const nextConfig: NextConfig = {
+  // The production image (infra/docker/web.Dockerfile) runs the standalone server; traced from
+  // the repo root so workspace packages come along. Local builds and CI keep the default.
+  ...(process.env.NEXT_OUTPUT === "standalone"
+    ? { output: "standalone" as const, outputFileTracingRoot: join(import.meta.dirname, "..", "..") }
+    : {}),
   cacheComponents: true,
   partialPrefetching: true,
   // pg is a Node library: keep it out of the server bundle.

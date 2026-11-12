@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -217,3 +219,36 @@ async def test_postmortem_draft_then_submit(api, seeded, auth, fakes) -> None:  
         api.get(f"/v1/attempts/{attempt_id}/debrief", headers=headers).json()["postmortem"]
         == "submitted"
     )
+
+
+# ------------------------------------------------------------- drill feedback (phase 8)
+
+
+async def test_drill_feedback_after_the_drill(api, seeded, auth, fakes, root_admin) -> None:  # type: ignore[no-untyped-def]
+    """The playtest's three questions: only once the drill is over, only by its player, saved
+    again replaces it, and the console sums them up per drill with the notes."""
+    attempt_id, headers = await started(api, seeded, auth)
+    url = f"/v1/attempts/{attempt_id}/feedback"
+    answer = {
+        "story_clear": 4,
+        "clues_fair": 2,
+        "check_fair": 5,
+        "note": "  The logs hid the TTL.  ",
+    }
+    assert api.put(url, json=answer, headers=headers).status_code == 409  # still live
+    await finish(seeded, attempt_id)
+
+    assert api.get(url, headers=headers).status_code == 404  # nothing yet
+    assert api.put(url, json={**answer, "clues_fair": 6}, headers=headers).status_code == 422
+    stranger = auth(uuid.uuid4())
+    assert api.put(url, json=answer, headers=stranger).status_code == 404
+    saved = api.put(url, json=answer, headers=headers).json()
+    assert (saved["clues_fair"], saved["note"]) == (2, "The logs hid the TTL.")
+    again = api.put(url, json={**answer, "clues_fair": 3, "note": ""}, headers=headers).json()
+    assert (again["clues_fair"], again["note"]) == (3, None)
+
+    api.put(url, json={**answer, "clues_fair": 3}, headers=headers)
+    summary = api.get("/v1/admin/feedback", headers=root_admin()).json()
+    [drill] = [d for d in summary if d["slug"] == "ttl-zero"]
+    assert (drill["responses"], drill["clues_fair"]) == (1, 3.0)
+    assert [n["note"] for n in drill["notes"]] == ["The logs hid the TTL."]

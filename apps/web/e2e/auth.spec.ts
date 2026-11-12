@@ -54,7 +54,7 @@ test("sign-in never redirects off-site", async ({ page }) => {
   await startSignIn(page, "/sign-in?next=//evil.example/steal");
   // A new account stops at onboarding first, carrying the (made safe) destination.
   await page.waitForURL((url) => url.pathname === "/onboarding", { timeout: 20_000 });
-  expect(new URL(page.url()).host).toBe("localhost:3100");
+  expect(new URL(page.url()).host).toBe(new URL(WEB_URL).host);
   expect(new URL(page.url()).searchParams.get("next")).toBe("/drills");
   await page.getByRole("button", { name: "Skip for now" }).click();
   await page.waitForURL((url) => url.pathname === "/drills", { timeout: 20_000 });

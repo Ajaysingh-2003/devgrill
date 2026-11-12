@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 import { GUEST_COOKIE } from "@/lib/guest";
+import { publicOrigin } from "@/lib/site";
 
 /**
  * Where GitHub sign-in lands. If this browser played as a guest, attach those attempts to the
@@ -13,7 +14,8 @@ import { GUEST_COOKIE } from "@/lib/guest";
  */
 export async function GET(request: NextRequest) {
   const next = safeNext(request.nextUrl.searchParams.get("next") ?? undefined);
-  const destination = new URL(next, request.url);
+  const site = publicOrigin(request);
+  const destination = new URL(next, site);
   const jar = await cookies();
   const guestToken = jar.get(GUEST_COOKIE)?.value;
 
@@ -26,7 +28,7 @@ export async function GET(request: NextRequest) {
   if (session) {
     const { data: me } = await getMe({ client: await api() });
     if (me && !me.prefs.onboarded && !me.experience_level) {
-      const onboarding = new URL("/onboarding", request.url);
+      const onboarding = new URL("/onboarding", site);
       onboarding.searchParams.set("next", next);
       return NextResponse.redirect(onboarding);
     }

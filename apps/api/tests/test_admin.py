@@ -22,12 +22,12 @@ pytestmark = pytest.mark.integration
 CONTENT = Path(__file__).resolve().parents[3] / "content"
 
 
-def _with_roles(api: TestClient, auth, login: str, roles: list[str]) -> dict[str, str]:  # type: ignore[no-untyped-def]
+def _with_roles(api: TestClient, auth, root_admin, login: str, roles: list[str]) -> dict[str, str]:  # type: ignore[no-untyped-def]
     """Headers for a new user holding `roles` (granted by the configured admin)."""
     user = uuid.uuid4()
     headers = auth(user, login=login)
     api.get("/v1/me", headers=headers)
-    root = auth(uuid.uuid4(), login="root-admin")
+    root = root_admin()
     granted = api.put(f"/v1/admin/users/{user}/roles", json={"roles": roles}, headers=root)
     assert granted.status_code == 200, granted.text
     return headers
@@ -69,10 +69,10 @@ def test_flags_need_enough_attempts() -> None:
 
 
 async def test_authors_submit_reviewers_decide_and_every_step_is_audited(
-    api: TestClient, seeded: AsyncSession, auth
+    api: TestClient, seeded: AsyncSession, auth, root_admin
 ) -> None:  # type: ignore[no-untyped-def]
-    author = _with_roles(api, auth, "ana-author", ["author"])
-    reviewer = _with_roles(api, auth, "rey-reviewer", ["reviewer"])
+    author = _with_roles(api, auth, root_admin, "ana-author", ["author"])
+    reviewer = _with_roles(api, auth, root_admin, "rey-reviewer", ["reviewer"])
 
     # Retire a published scenario as the reviewer, then restore it.
     retire = "/v1/admin/scenarios/ttl-zero/actions/retire"
@@ -128,7 +128,7 @@ async def test_authors_submit_reviewers_decide_and_every_step_is_audited(
         == "invalid_transition"
     )
 
-    root = auth(uuid.uuid4(), login="root-admin")
+    root = root_admin()
     log = api.get("/v1/admin/audit", headers=root).json()
     actions = [(e["action"], e["actor"], e["target"]) for e in reversed(log)]
     assert ("scenario.retire", "rey-reviewer", "scenario:ttl-zero") in actions
@@ -141,8 +141,10 @@ async def test_authors_submit_reviewers_decide_and_every_step_is_audited(
     assert api.get("/v1/admin/users", params={"q": "an"}, headers=author).status_code == 403
 
 
-def test_console_permissions_and_reports(api: TestClient, seeded: AsyncSession, auth) -> None:  # type: ignore[no-untyped-def]
-    author = _with_roles(api, auth, "aki-author", ["author"])
+def test_console_permissions_and_reports(
+    api: TestClient, seeded: AsyncSession, auth, root_admin
+) -> None:  # type: ignore[no-untyped-def]
+    author = _with_roles(api, auth, root_admin, "aki-author", ["author"])
     me = api.get("/v1/admin/me", headers=author).json()
     assert me == {"roles": ["author", "user"], "permissions": ["submit", "view_console"]}
     assert api.get("/v1/admin/me", headers=auth(uuid.uuid4(), login="plain")).status_code == 403
@@ -151,8 +153,8 @@ def test_console_permissions_and_reports(api: TestClient, seeded: AsyncSession, 
     assert api.get("/v1/admin/scenarios/nope/report", headers=author).status_code == 404
 
 
-async def test_analytics_and_flags(api: TestClient, seeded: AsyncSession, auth) -> None:  # type: ignore[no-untyped-def]
-    reviewer = _with_roles(api, auth, "rio-reviewer", ["reviewer"])
+async def test_analytics_and_flags(api: TestClient, seeded: AsyncSession, auth, root_admin) -> None:  # type: ignore[no-untyped-def]
+    reviewer = _with_roles(api, auth, root_admin, "rio-reviewer", ["reviewer"])
     owner = uuid.uuid4()
     api.get("/v1/me", headers=auth(owner, login="player-one"))
     version = await seeded.scalar(
@@ -192,9 +194,9 @@ async def test_analytics_and_flags(api: TestClient, seeded: AsyncSession, auth) 
     assert rows["ttl-zero"]["attempts"] == 0 and rows["ttl-zero"]["flags"] == []
 
 
-def test_user_lookup_and_roles(api: TestClient, seeded: AsyncSession, auth) -> None:  # type: ignore[no-untyped-def]
+def test_user_lookup_and_roles(api: TestClient, seeded: AsyncSession, auth, root_admin) -> None:  # type: ignore[no-untyped-def]
     root_id = uuid.uuid4()
-    root = auth(root_id, login="root-admin")
+    root = root_admin(root_id)
     target = uuid.uuid4()
     api.get("/v1/me", headers=auth(target, login="support-me"))
     found = api.get("/v1/admin/users", params={"q": "suppo"}, headers=root).json()
@@ -213,9 +215,9 @@ def test_user_lookup_and_roles(api: TestClient, seeded: AsyncSession, auth) -> N
 
 
 async def test_reseeding_keeps_the_console_status(
-    api: TestClient, seeded: AsyncSession, auth
+    api: TestClient, seeded: AsyncSession, auth, root_admin
 ) -> None:  # type: ignore[no-untyped-def]
-    reviewer = _with_roles(api, auth, "ray-reviewer", ["reviewer"])
+    reviewer = _with_roles(api, auth, root_admin, "ray-reviewer", ["reviewer"])
     api.post("/v1/admin/scenarios/pool-party/actions/retire", json={}, headers=reviewer)
     await seed(seeded, CONTENT)
     await seeded.commit()

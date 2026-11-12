@@ -315,7 +315,8 @@ export function createLiveSource(info: WorkspaceOut): WorkspaceSource {
       };
       socket.onclose = (event) => {
         socket = null;
-        if (stopped || event.code === 4410 || ENDED.has(incident.get().state)) {
+        // 4410: the drill ended; 4411: opened in another tab (it would only close that one).
+        if (stopped || event.code === 4410 || event.code === 4411 || ENDED.has(incident.get().state)) {
           telemetry.set((t) => ({ ...t, connection: "closed" }));
           return;
         }

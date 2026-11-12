@@ -1,0 +1,15 @@
+# The platform's own database: the SLO and health dashboards read it directly.
+apiVersion: 1
+datasources:
+  - name: DevGrill Postgres
+    uid: devgrill-pg
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: devgrill
+    secureJsonData:
+      password: devgrill
+    jsonData:
+      database: devgrill
+      sslmode: disable
+      postgresVersion: 1800
+      maxOpenConns: 4

@@ -24,7 +24,7 @@ Phase 2 brings real users, the full schema (`docs/PLAN.md` §9.2) and the API th
    - The generic one reads the authorize, token and API endpoints from `GITHUB_OAUTH_URL` and `GITHUB_API_URL`.
    - Locally that is real GitHub. The e2e tests use a mock IdP (`apps/web/e2e/mock-github.mjs`). The code path is the same either way.
    - The provider id stays `github`, so the callback is `/api/auth/callback/github`.
-6. **The GitHub login is stored on the user (`githubLogin`) and can never be changed afterwards**, because admin roles are granted by login (`ADMIN_GITHUB_LOGINS`).
+6. **The GitHub login is stored on the user (`githubLogin`) and can never be changed afterwards**, because it is the handle a profile starts with. Admin roles were first granted by login; since Phase 8 they go by GitHub's numeric account id (`ADMIN_GITHUB_IDS`), which can't be renamed or reused (review finding F3).
    - The field must allow input so the OAuth profile can set it at creation; `input: false` drops it.
    - That would also let `/update-user` set it, so a `hooks.before` middleware rejects such requests with a 400.
    - A `user.update.before` database hook cancels any update that carries the field. It cancels rather than strips because Better Auth *merges* hook output into the update.
@@ -68,6 +68,6 @@ Phase 2 brings real users, the full schema (`docs/PLAN.md` §9.2) and the API th
 
 ## Consequences
 - Deleting a user in Better Auth does not cascade to app data yet. Account deletion (phase 9) must call the API to delete the profile, which cascades.
-- `ADMIN_GITHUB_LOGINS` is a bootstrap mechanism. An admin UI for roles comes with the content console (phase 3+).
+- `ADMIN_GITHUB_IDS` (formerly `ADMIN_GITHUB_LOGINS`) is a bootstrap mechanism. An admin UI for roles comes with the content console (phase 3+).
 - Rate limits keyed by IP need `--proxy-headers` behind a load balancer (deployment, Track H).
 - Two migration tools: CI checks both for drift (`alembic check`, `auth-migrate --check`).

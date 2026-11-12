@@ -19,6 +19,8 @@ def main() -> None:
         # asyncio's default loop: with reload, uvicorn would pick the selector loop on Windows,
         # and the Docker named pipe needs the proactor loop.
         loop="none",
+        # Refuse an oversized WebSocket message before buffering it (Phase 8 review, F2).
+        ws_max_size=64 * 1024,
     )
 
 

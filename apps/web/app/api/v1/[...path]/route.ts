@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { callerHeaders } from "@/lib/api";
+import { publicOrigin } from "@/lib/site";
 
 /**
  * Same-origin door to the API for client components (the incident workspace): the browser
@@ -11,7 +12,16 @@ import { callerHeaders } from "@/lib/api";
  * (Origin must be this site): the CSRF guard.
  */
 const API = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
-const FORWARD_REQUEST = ["accept", "content-type", "idempotency-key", "last-event-id", "if-none-match"];
+// x-forwarded-for: the browser's address (set by Caddy, or by Next from the socket), so the
+// API's rate limits are per player, not per web server.
+const FORWARD_REQUEST = [
+  "accept",
+  "content-type",
+  "idempotency-key",
+  "last-event-id",
+  "if-none-match",
+  "x-forwarded-for",
+];
 const DROP_RESPONSE = new Set([
   "connection",
   "keep-alive",
@@ -24,7 +34,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   if (!["GET", "HEAD"].includes(request.method)) {
     const origin = request.headers.get("origin");
     const site = request.headers.get("sec-fetch-site");
-    if ((origin && origin !== request.nextUrl.origin) || site === "cross-site") {
+    if ((origin && origin !== publicOrigin(request)) || site === "cross-site") {
       return NextResponse.json(
         { type: "about:blank", title: "Forbidden", status: 403, code: "cross_site" },
         { status: 403, headers: { "content-type": "application/problem+json" } },

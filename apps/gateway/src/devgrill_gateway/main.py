@@ -221,8 +221,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(SandboxError)
     async def _sandbox(request: Request, exc: SandboxError) -> JSONResponse:
+        # The detail is Docker's and the driver's (container names, internals): it goes to the
+        # log, the player gets a plain answer (Phase 8 review, F8). Deploy failures aren't
+        # errors: they come back as results with their own log.
         log.warning("gateway.sandbox_error", path=request.url.path, error=str(exc)[:500])
-        return JSONResponse({"code": "sandbox_error", "detail": str(exc)[:500]}, status_code=502)
+        return JSONResponse(
+            {
+                "code": "sandbox_error",
+                "detail": "Your practice system didn't manage that. Try again in a moment.",
+            },
+            status_code=502,
+        )
 
     @app.get("/healthz", tags=["health"])
     async def healthz() -> dict[str, str]:

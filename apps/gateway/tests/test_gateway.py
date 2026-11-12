@@ -299,6 +299,35 @@ async def test_terminal_bridges_keys_resizes_and_records(gateway, seeded) -> Non
     assert rows[0].bytes == len(cast)
 
 
+async def test_a_third_terminal_replaces_the_oldest(gateway, seeded) -> None:  # type: ignore[no-untyped-def]
+    """Phase 8 review F2: two shells per attempt at most; a new one (a reload, another tab)
+    closes the oldest with 4411 instead of piling up execs. Malformed control is ignored."""
+    client, _, _ = gateway
+    attempt = await make_attempt(seeded)
+
+    def url() -> str:
+        return f"/gw/v1/attempts/{attempt}/terminal?ticket={ticket_for(client, attempt)}"
+
+    with (
+        client.websocket_connect(url(), headers={"origin": ORIGIN}) as first,
+        client.websocket_connect(url(), headers={"origin": ORIGIN}) as second,
+    ):
+        for ws in (first, second):
+            ws.send_bytes(b"a")
+            assert ws.receive_bytes() == b"echo:a"
+        with client.websocket_connect(url(), headers={"origin": ORIGIN}) as third:
+            with pytest.raises(WebSocketDisconnect) as replaced:
+                first.receive_bytes()
+            assert replaced.value.code == 4411
+            # Nonsense control messages don't close the socket.
+            for junk in ("[1, 2]", '"resize"', json.dumps({"type": "resize", "cols": "wide"})):
+                third.send_text(junk)
+            third.send_text(json.dumps({"type": "ping", "t": 7}))
+            assert json.loads(third.receive_text()) == {"type": "pong", "t": 7}
+            second.send_bytes(b"b")
+            assert second.receive_bytes() == b"echo:b"
+
+
 async def test_telemetry_sends_hello_history_and_logs(gateway, seeded) -> None:  # type: ignore[no-untyped-def]
     client, _, _ = gateway
     attempt = await make_attempt(seeded)
@@ -421,3 +450,71 @@ async def test_timed_beats_stay_quiet_once_mitigated(seeded) -> None:  # type: i
     # ...but nobody asks about a problem that's already mitigated.
     for state in (AttemptState.MITIGATED, AttemptState.RESOLVED):
         assert await recorder.beat(await make_attempt(seeded, state), 0) is False
+
+
+async def test_cli_dispatch_refuses_malformed_bodies(gateway, seeded) -> None:  # type: ignore[no-untyped-def]
+    client, _, _ = gateway
+    attempt = await make_attempt(seeded)
+    ops = client.app.state.ops  # type: ignore[attr-defined]
+    assert client.portal is not None
+    status, _ = client.portal.call(
+        dispatch, ops, attempt, {"method": "POST", "path": "/deploy", "body": {"service": ["api"]}}
+    )
+    assert status in (400, 404)
+
+
+async def test_the_relay_runs_changes_one_at_a_time_and_caps_the_rest(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Phase 8 review F4: root in the sandbox can flood the relay. Changes queue one at a
+    time (4 waiting at most); everything past 8 in flight is answered 429 at once."""
+    from types import SimpleNamespace
+
+    from devgrill_gateway import control
+
+    running, most = 0, 0
+
+    async def slow_dispatch(ops, attempt_id, request):  # type: ignore[no-untyped-def]
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.05)
+        running -= 1
+        return 200, {"ok": True}
+
+    monkeypatch.setattr(control, "dispatch", slow_dispatch)
+    lines = [
+        json.dumps({"id": i, "method": "POST", "path": "/restart/api"}).encode() + b"\n"
+        for i in range(20)
+    ]
+
+    class Relay:
+        def __init__(self) -> None:
+            self.sent = [b"".join(lines)]
+            self.replies: list[dict[str, Any]] = []
+
+        async def read(self) -> bytes | None:
+            if self.sent:
+                return self.sent.pop()
+            await asyncio.sleep(1)  # the relay stays open while answers come back
+            return None
+
+        async def write(self, data: bytes) -> None:
+            self.replies.append(json.loads(data))
+
+        async def close(self) -> None:
+            return None
+
+    relay = Relay()
+
+    async def sandbox(attempt_id, playable=True):  # type: ignore[no-untyped-def]
+        return SimpleNamespace(handle="h")
+
+    async def attach_probe(handle, argv):  # type: ignore[no-untyped-def]
+        return relay
+
+    ops = SimpleNamespace(sandbox=sandbox, driver=SimpleNamespace(attach_probe=attach_probe))
+    bridges = control.ControlBridges(ops)  # type: ignore[arg-type]
+    await bridges._run(uuid.uuid4())
+    statuses = [r["status"] for r in relay.replies]
+    assert most == 1  # never two changes at once
+    assert statuses.count(200) == control.MAX_QUEUED_CHANGES
+    assert statuses.count(429) == len(lines) - control.MAX_QUEUED_CHANGES

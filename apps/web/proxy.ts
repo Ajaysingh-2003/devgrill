@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { contentSecurityPolicy, SECURITY_HEADERS } from "./lib/csp";
+import { publicOrigin } from "./lib/site";
 
 /** Pages that only make sense signed in (an optimistic check; the page and API check again). */
 const SIGNED_IN = ["/settings", "/admin"];
@@ -17,7 +18,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (SIGNED_IN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     if (!getSessionCookie(request, { cookiePrefix: "devgrill" })) {
-      const url = new URL("/sign-in", request.url);
+      const url = new URL("/sign-in", publicOrigin(request));
       url.searchParams.set("next", pathname + search);
       return NextResponse.redirect(url);
     }

@@ -27,6 +27,9 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
           <Wordmark className="text-fg-muted" />
           <p>Built for engineers who would rather practise the outage than live it.</p>
           <nav aria-label="Legal" className="flex gap-4">
+            <Link href="/changelog" className="hover:text-fg">
+              What&apos;s new
+            </Link>
             <Link href="/privacy" className="hover:text-fg">
               Privacy
             </Link>

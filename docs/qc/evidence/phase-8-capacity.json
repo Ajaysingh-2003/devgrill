@@ -1,0 +1,336 @@
+{
+ "machine": "this laptop: Docker Desktop, 12 CPUs, 7.6 GB for Docker; on mains power",
+ "scenario": "ttl-zero (ShopKart, with its own traffic running in every session)",
+ "load": "50 players arriving over 30 s, then 90 s: page load once, state every 5-10 s, files 30%, messages 10%, activity ping each minute",
+ "one_session": {
+  "at": "2026-11-12T14:54:42.507113+00:00",
+  "scenario": "ttl-zero",
+  "steps": [
+   {
+    "sessions": 1,
+    "time_to_active_s": 22.4,
+    "state": "active",
+    "memory_used_gb": 2.51,
+    "sandbox_memory_gb": 0.49,
+    "docker_total_gb": 7.6
+   }
+  ],
+  "stopped_because": "reached --max 1",
+  "sessions": 1,
+  "api": {
+   "vus": 50,
+   "duration": "90s",
+   "requests": 1192,
+   "failed_rate": 0,
+   "read_ms": {
+    "p(95)": 148.8,
+    "p(99)": 237.8,
+    "max": 458.1,
+    "med": 13.7
+   },
+   "write_ms": {
+    "p(95)": 85.5,
+    "p(99)": 99.4,
+    "max": 136.3,
+    "med": 36.0
+   },
+   "by_endpoint_ms": {
+    "library": {
+     "med": 11.6,
+     "p(95)": 78.4,
+     "p(99)": 166.5,
+     "max": 183.2
+    },
+    "workspace": {
+     "max": 294.2,
+     "med": 19.5,
+     "p(95)": 200.1,
+     "p(99)": 267.0
+    },
+    "attempt": {
+     "p(95)": 24.1,
+     "p(99)": 31.9,
+     "max": 72.5,
+     "med": 11.7
+    },
+    "files": {
+     "med": 125.4,
+     "p(95)": 217.6,
+     "p(99)": 312.0,
+     "max": 458.1
+    },
+    "message": {
+     "med": 44.7,
+     "p(95)": 85.5,
+     "p(99)": 95.0,
+     "max": 97.6
+    },
+    "touch": {
+     "max": 136.3,
+     "med": 32.6,
+     "p(95)": 80.6,
+     "p(99)": 103.6
+    }
+   },
+   "k6_exit": 0
+  },
+  "time_to_active_s": {
+   "p50": 22.4,
+   "max": 22.4
+  },
+  "memory_per_session_gb": 0.49,
+  "platform_memory_gb": 2.0,
+  "docker_total_gb": 7.6,
+  "sessions_per_8gb": 10
+ },
+ "four_sessions": {
+  "at": "2026-11-12T14:58:06.612988+00:00",
+  "scenario": "ttl-zero",
+  "steps": [
+   {
+    "sessions": 1,
+    "time_to_active_s": 18.3,
+    "state": "active",
+    "memory_used_gb": 2.58,
+    "sandbox_memory_gb": 0.47,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 2,
+    "time_to_active_s": 27.7,
+    "state": "active",
+    "memory_used_gb": 3.09,
+    "sandbox_memory_gb": 0.97,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 3,
+    "time_to_active_s": 31.7,
+    "state": "active",
+    "memory_used_gb": 3.61,
+    "sandbox_memory_gb": 1.48,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 4,
+    "time_to_active_s": 39.2,
+    "state": "active",
+    "memory_used_gb": 4.13,
+    "sandbox_memory_gb": 1.98,
+    "docker_total_gb": 7.6
+   }
+  ],
+  "stopped_because": "reached --max 4",
+  "sessions": 4,
+  "api": {
+   "vus": 50,
+   "duration": "90s",
+   "requests": 1211,
+   "failed_rate": 0,
+   "read_ms": {
+    "p(95)": 417.9,
+    "p(99)": 576.8,
+    "max": 893.9,
+    "med": 25.5
+   },
+   "write_ms": {
+    "med": 83.1,
+    "p(95)": 170.5,
+    "p(99)": 340.3,
+    "max": 359.2
+   },
+   "by_endpoint_ms": {
+    "library": {
+     "med": 22.7,
+     "p(95)": 153.6,
+     "p(99)": 258.9,
+     "max": 260.0
+    },
+    "workspace": {
+     "max": 624.9,
+     "med": 36.6,
+     "p(95)": 404.1,
+     "p(99)": 595.8
+    },
+    "attempt": {
+     "med": 22.1,
+     "p(95)": 47.9,
+     "p(99)": 77.3,
+     "max": 177.2
+    },
+    "files": {
+     "p(99)": 667.8,
+     "max": 893.9,
+     "med": 317.5,
+     "p(95)": 545.1
+    },
+    "message": {
+     "max": 359.2,
+     "med": 104.6,
+     "p(95)": 241.4,
+     "p(99)": 347.0
+    },
+    "touch": {
+     "med": 70.8,
+     "p(95)": 142.7,
+     "p(99)": 162.1,
+     "max": 281.5
+    }
+   },
+   "k6_exit": 99
+  },
+  "time_to_active_s": {
+   "p50": 31.7,
+   "max": 39.2
+  },
+  "memory_per_session_gb": 0.49,
+  "platform_memory_gb": 2.09,
+  "docker_total_gb": 7.6,
+  "sessions_per_8gb": 10
+ },
+ "saturation": {
+  "at": "2026-11-12T14:38:27.625108+00:00",
+  "scenario": "ttl-zero",
+  "steps": [
+   {
+    "sessions": 1,
+    "time_to_active_s": 19.3,
+    "state": "active",
+    "memory_used_gb": 2.66,
+    "sandbox_memory_gb": 0.52,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 2,
+    "time_to_active_s": 23.5,
+    "state": "active",
+    "memory_used_gb": 3.16,
+    "sandbox_memory_gb": 1.03,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 3,
+    "time_to_active_s": 37.1,
+    "state": "active",
+    "memory_used_gb": 3.76,
+    "sandbox_memory_gb": 1.64,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 4,
+    "time_to_active_s": 45.7,
+    "state": "active",
+    "memory_used_gb": 4.21,
+    "sandbox_memory_gb": 2.13,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 5,
+    "time_to_active_s": 82.8,
+    "state": "active",
+    "memory_used_gb": 4.64,
+    "sandbox_memory_gb": 2.59,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 6,
+    "time_to_active_s": 65.3,
+    "state": "active",
+    "memory_used_gb": 5.13,
+    "sandbox_memory_gb": 3.1,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 7,
+    "time_to_active_s": 66.3,
+    "state": "active",
+    "memory_used_gb": 5.49,
+    "sandbox_memory_gb": 3.54,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 8,
+    "time_to_active_s": 105.9,
+    "state": "active",
+    "memory_used_gb": 5.72,
+    "sandbox_memory_gb": 4.01,
+    "docker_total_gb": 7.6
+   },
+   {
+    "sessions": 9,
+    "time_to_active_s": 148.5,
+    "state": "active",
+    "memory_used_gb": 5.75,
+    "sandbox_memory_gb": 4.37,
+    "docker_total_gb": 7.6
+   }
+  ],
+  "stopped_because": "session 9 took 148.5 s to start",
+  "sessions": 9,
+  "api": {
+   "vus": 50,
+   "duration": "2m",
+   "requests": 892,
+   "failed_rate": 0,
+   "read_ms": {
+    "med": 77.9,
+    "p(95)": 12003.3,
+    "p(99)": 37499.2,
+    "max": 46099.1
+   },
+   "write_ms": {
+    "p(95)": 7878.7,
+    "p(99)": 9472.8,
+    "max": 9660.9,
+    "med": 2312.5
+   },
+   "by_endpoint_ms": {
+    "library": {
+     "med": 6992.2,
+     "p(95)": 11544.9,
+     "p(99)": 12001.9,
+     "max": 12005.6
+    },
+    "workspace": {
+     "p(99)": 10050.0,
+     "max": 10119.4,
+     "med": 3286.2,
+     "p(95)": 8481.6
+    },
+    "attempt": {
+     "max": 9178.0,
+     "med": 46.5,
+     "p(95)": 1373.7,
+     "p(99)": 6761.8
+    },
+    "files": {
+     "med": 2555.9,
+     "p(95)": 37587.5,
+     "p(99)": 43358.4,
+     "max": 46099.1
+    },
+    "message": {
+     "max": 9496.9,
+     "med": 1734.7,
+     "p(95)": 6230.3,
+     "p(99)": 9202.1
+    },
+    "touch": {
+     "med": 2619.0,
+     "p(95)": 7974.7,
+     "p(99)": 9464.1,
+     "max": 9660.9
+    }
+   },
+   "k6_exit": 99
+  },
+  "time_to_active_s": {
+   "p50": 65.3,
+   "max": 148.5
+  },
+  "memory_per_session_gb": 0.49,
+  "platform_memory_gb": 2.16,
+  "docker_total_gb": 7.6,
+  "sessions_per_8gb": 10
+ }
+}

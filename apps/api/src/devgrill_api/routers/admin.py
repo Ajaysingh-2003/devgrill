@@ -25,6 +25,7 @@ from devgrill.infra.models import (
     ActivityDay,
     ApproachCandidate,
     Attempt,
+    DrillFeedback,
     Entitlement,
     LlmCall,
     Profile,
@@ -48,6 +49,8 @@ from devgrill_api.schemas import (
     ApproachCandidateIn,
     ApproachCandidateOut,
     AuditEntry,
+    DrillFeedbackSummary,
+    FeedbackNote,
     LifecycleIn,
     RolesIn,
     ScenarioAnalytics,
@@ -405,6 +408,53 @@ async def admin_analytics(_: Console, session: SessionDep) -> list[ScenarioAnaly
             )
         )
     return out
+
+
+#: Notes shown per drill (the newest).
+FEEDBACK_NOTES = 10
+
+
+@router.get("/feedback", response_model=list[DrillFeedbackSummary])
+async def admin_feedback(_: Console, session: SessionDep) -> list[DrillFeedbackSummary]:
+    """What players said after each drill (the playtest's fairness questions), worst first:
+    a low mean on any question is the drill to look at."""
+    drill = (
+        select(Scenario.slug, Scenario.title, DrillFeedback)
+        .join(Attempt, Attempt.id == DrillFeedback.attempt_id)
+        .join(ScenarioVersion, ScenarioVersion.id == Attempt.scenario_version_id)
+        .join(Scenario, Scenario.id == ScenarioVersion.scenario_id)
+        .order_by(DrillFeedback.updated_at.desc())
+    )
+    by_slug: dict[str, tuple[str, list[DrillFeedback]]] = {}
+    for slug, title, fb in (await session.execute(drill)).all():
+        by_slug.setdefault(slug, (title, []))[1].append(fb)
+
+    def mean(rows: list[DrillFeedback], field: str) -> float:
+        return round(sum(getattr(r, field) for r in rows) / len(rows), 2)
+
+    out = [
+        DrillFeedbackSummary(
+            slug=slug,
+            title=title,
+            responses=len(rows),
+            story_clear=mean(rows, "story_clear"),
+            clues_fair=mean(rows, "clues_fair"),
+            check_fair=mean(rows, "check_fair"),
+            notes=[
+                FeedbackNote(
+                    note=r.note,
+                    story_clear=r.story_clear,
+                    clues_fair=r.clues_fair,
+                    check_fair=r.check_fair,
+                    at=r.updated_at,
+                )
+                for r in rows
+                if r.note
+            ][:FEEDBACK_NOTES],
+        )
+        for slug, (title, rows) in by_slug.items()
+    ]
+    return sorted(out, key=lambda d: (min(d.story_clear, d.clues_fair, d.check_fair), d.slug))
 
 
 @router.get("/users", response_model=list[AdminUser])

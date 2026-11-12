@@ -50,8 +50,9 @@ async def upsert_profile(
             name=data.name,
             email=data.email,
             image=str(data.image) if data.image else None,
+            github_id=data.github_id,
         ),
-        admin_logins=settings.admin_logins,
+        admin_ids=settings.admin_ids,
     )
     return ProfileHookOut(user_id=profile.user_id, handle=profile.handle, created=created)
 

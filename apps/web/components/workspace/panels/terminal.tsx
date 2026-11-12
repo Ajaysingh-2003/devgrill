@@ -18,6 +18,7 @@ const STATUS: Record<TerminalStatus, { text: string; tone: string }> = {
   open: { text: "Connected", tone: "text-success-text" },
   reconnecting: { text: "Reconnecting, your session is kept", tone: "text-warning-text" },
   waiting: { text: "Waiting for your practice system", tone: "text-fg-muted" },
+  replaced: { text: "Open in another tab. Reload to use it here", tone: "text-fg-muted" },
   ended: { text: "This drill has ended", tone: "text-fg-subtle" },
 };
 

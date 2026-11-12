@@ -8,7 +8,7 @@ import { ProblemError } from "@/lib/browser-api";
 import { useSource } from "../context";
 import { ENDED, type TerminalLink } from "../model";
 
-export type TerminalStatus = "connecting" | "open" | "reconnecting" | "waiting" | "ended";
+export type TerminalStatus = "connecting" | "open" | "reconnecting" | "waiting" | "replaced" | "ended";
 
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10_000];
 const PING_EVERY_MS = 25_000;
@@ -129,6 +129,10 @@ export default function TerminalView({
         if (disposed) return;
         if (code === 4410 || ENDED.has(source.incident.get().state)) {
           statusRef.current("ended");
+        } else if (code === 4411) {
+          // Opened in another tab or window (the gateway keeps two shells at most): not
+          // reconnecting here, or the two would keep closing each other.
+          statusRef.current("replaced");
         } else if (code === 4409) {
           statusRef.current("waiting", reason);
           schedule(3000);

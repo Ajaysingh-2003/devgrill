@@ -1,0 +1,232 @@
+# The production-shaped stack on this machine (PLAN Phase 8, docs/runbooks/prod-local.md).
+# The app runs as built images, not dev servers, behind Caddy with HTTPS:
+#   https://devgrill.localhost          the web app (and, through it, the API)
+#   https://gateway.devgrill.localhost  terminal and telemetry WebSockets
+#
+#   just prod-up      build the images, migrate and seed, start everything
+#   just prod-down    stop (keeps data)
+#
+# It has its own data (volumes prefixed devgrill-prod_) and runs beside the dev stack. Secrets
+# come from the repo's .env at run time; nothing secret is built into an image.
+name: devgrill-prod
+
+x-platform: &platform
+  image: devgrill/platform:local
+  build:
+    context: ../..
+    dockerfile: infra/docker/platform.Dockerfile
+  env_file:
+    - path: ../../.env
+      required: false
+  environment: &platform-env
+    DEVGRILL_ENV: prod
+    LOG_FORMAT: json
+    DATABASE_URL: postgresql+asyncpg://devgrill:devgrill@postgres:5432/devgrill
+    VALKEY_URL: redis://valkey:6379/0
+    TEMPORAL_ADDRESS: temporal:7233
+    S3_ENDPOINT: http://objectstore:8333
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+    API_HOST: 0.0.0.0
+    API_PORT: "8000"
+    API_WORKERS: "4"
+    GATEWAY_HOST: 0.0.0.0
+    GATEWAY_PORT: "8100"
+    API_CORS_ORIGINS: https://devgrill.localhost
+    AUTH_ISSUER: https://devgrill.localhost
+    AUTH_JWKS_URL: http://web:3000/api/auth/jwks
+    GATEWAY_INTERNAL_URL: http://gateway:8100
+    GATEWAY_PUBLIC_URL: wss://gateway.devgrill.localhost
+    GATEWAY_WS_ORIGINS: https://devgrill.localhost
+    SITE_URL: https://devgrill.localhost
+    # Only the platform's own containers reach the API (it isn't published): the web server's
+    # X-Forwarded-For (from Caddy) is the browser's address, and rate limits key on it.
+    FORWARDED_ALLOW_IPS: "*"
+    OTEL_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4318
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+services:
+  caddy:
+    image: caddy:2.11.1-alpine
+    ports: ["127.0.0.1:443:443", "127.0.0.1:80:80"]
+    volumes:
+      - ./Caddyfile.prod-local:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [web, gateway]
+    restart: unless-stopped
+
+  web:
+    image: devgrill/web:local
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      target: runtime
+      secrets: [extra_ca]
+    env_file:
+      - path: ../../.env
+        required: false
+    environment: &web-env
+      DATABASE_URL: postgresql+asyncpg://devgrill:devgrill@postgres:5432/devgrill
+      BETTER_AUTH_URL: https://devgrill.localhost
+      API_INTERNAL_URL: http://api:8000
+      AUTH_AUDIENCE: devgrill-api
+      # A GitHub OAuth App whose callback is https://devgrill.localhost/api/auth/callback/github
+      # (not the dev one's): PROD_GITHUB_* in .env (docs/runbooks/prod-local.md).
+      GITHUB_CLIENT_ID: ${PROD_GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${PROD_GITHUB_CLIENT_SECRET:-}
+      GITHUB_OAUTH_URL: ${PROD_GITHUB_OAUTH_URL:-https://github.com}
+      GITHUB_API_URL: ${PROD_GITHUB_API_URL:-https://api.github.com}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      auth-migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  api:
+    <<: *platform
+    command: ["python", "-m", "devgrill_api"]
+    user: devgrill
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    <<: *platform
+    command: ["python", "-m", "devgrill_worker"]
+    # It creates sandboxes, so it talks to Docker. The socket goes to this platform
+    # container only; sandboxes never get it (ADR 020, docs/qc/phase-8-red-team.md).
+    user: root
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+
+  gateway:
+    <<: *platform
+    command: ["python", "-m", "devgrill_gateway"]
+    user: root # exec into sandboxes through Docker, as the worker
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+
+  migrate:
+    # One shot: app schema (Alembic), content seed, then Better Auth's schema.
+    image: devgrill/platform:local
+    env_file:
+      - path: ../../.env
+        required: false
+    environment: *platform-env
+    command:
+      - sh
+      - -c
+      - python -m alembic -c apps/api/alembic.ini upgrade head && python -m devgrill_content.cli seed
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  auth-migrate:
+    image: devgrill/web-tools:local
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      target: tools
+      secrets: [extra_ca]
+    environment: *web-env
+    command: ["node", "scripts/auth-migrate.mts"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_USER: devgrill
+      POSTGRES_PASSWORD: devgrill
+      POSTGRES_DB: devgrill
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    # Loopback only, on its own port: backups, the restore drill and e2e checks.
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devgrill -d devgrill"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:9.1
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  temporal:
+    image: temporalio/temporal:1.9.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/home/temporal/temporal.db"]
+    ports: ["127.0.0.1:18233:8233"] # Web UI → http://localhost:18233
+    volumes: [temporal:/home/temporal]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  objectstore:
+    image: chrislusf/seaweedfs:4.48
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
+    volumes:
+      - objectstore:/data
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  observability:
+    # Grafana, with Prometheus, Tempo and Loki behind an OTLP endpoint (traces from the API),
+    # and the platform dashboards (SLOs, health) reading Postgres: http://localhost:3300
+    image: grafana/otel-lgtm:0.39.0
+    environment:
+      # Local only (loopback): no sign-in, read-only for anyone who opens it.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${PROD_GRAFANA_ADMIN_PASSWORD:-devgrill-local}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/devgrill-dashboards/devgrill-slos.json
+    ports: ["127.0.0.1:3300:3000"]
+    volumes:
+      - ../observability/grafana/provisioning/datasources/devgrill.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/devgrill.yaml:ro
+      - ../observability/grafana/provisioning/dashboards/devgrill.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/devgrill.yaml:ro
+      - ../observability/grafana/dashboards:/otel-lgtm/devgrill-dashboards:ro
+      - lgtm:/data
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.31.5
+    ports: ["127.0.0.1:18025:8025"] # Web UI → http://localhost:18025
+    restart: unless-stopped
+
+secrets:
+  extra_ca:
+    # The local TLS proxy's root CA, only for builds behind it (infra/docker/README.md).
+    file: ../docker/extra-ca.pem
+
+volumes:
+  pgdata: {}
+  temporal: {}
+  objectstore: {}
+  caddy-data: {}
+  lgtm: {}

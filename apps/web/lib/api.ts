@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -35,11 +35,14 @@ export async function api(): Promise<Client> {
   // API data is per request (and the request id is random): never part of a prerender.
   await connection();
   const caller = await callerHeaders();
+  // The browser's address (Caddy or Next set it): the API rate-limits per client.
+  const forwarded = (await headers()).get("x-forwarded-for");
   return createClient(
     createConfig({
       baseUrl: process.env.API_INTERNAL_URL ?? "http://localhost:8000",
       headers: {
         "x-request-id": requestId(),
+        ...(forwarded ? { "x-forwarded-for": forwarded } : {}),
         ...caller,
       },
       cache: "no-store",

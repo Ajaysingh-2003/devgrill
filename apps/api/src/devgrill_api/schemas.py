@@ -691,6 +691,8 @@ class ProfileHookIn(Input):
     name: str | None = Field(default=None, max_length=200)
     email: str | None = Field(default=None, max_length=320)
     image: HttpUrl | None = None
+    #: GitHub's numeric account id: admin roles are granted by it, never by the login.
+    github_id: str | None = Field(default=None, pattern=r"^\d{1,20}$")
 
 
 class ProfileHookOut(Model):
@@ -1159,3 +1161,45 @@ class CaseEvidenceOut(Model):
     db_rates: dict[str, float]
     cache: CacheOut | None
     commands: list[CaseCommandOut]
+
+
+# ------------------------------------------------------------- drill feedback (phase 8)
+
+Score = Annotated[int, Field(ge=1, le=5)]
+
+
+class DrillFeedbackIn(Input):
+    """A player's read of a drill once it's over: 1 (not at all) to 5 (completely)."""
+
+    story_clear: Score
+    clues_fair: Score
+    check_fair: Score
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class DrillFeedbackOut(Model):
+    story_clear: int
+    clues_fair: int
+    check_fair: int
+    note: str | None
+    updated_at: datetime
+
+
+class FeedbackNote(Model):
+    note: str
+    story_clear: int
+    clues_fair: int
+    check_fair: int
+    at: datetime
+
+
+class DrillFeedbackSummary(Model):
+    """Per drill, for the playtest: how many answered, the mean of each question, the notes."""
+
+    slug: str
+    title: str
+    responses: int
+    story_clear: float
+    clues_fair: float
+    check_fair: float
+    notes: list[FeedbackNote]

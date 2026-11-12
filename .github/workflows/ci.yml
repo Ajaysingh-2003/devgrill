@@ -175,6 +175,34 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
+  images:
+    # The production images (infra/docker, used by prod-local) build, and carry no fixable
+    # critical or high vulnerability (Phase 8 security review, V13).
+    name: images · build and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      # No proxy here: the build's optional CA secret is just absent.
+      - run: docker build -f infra/docker/platform.Dockerfile -t devgrill/platform:ci .
+      - run: docker build -f infra/docker/web.Dockerfile --target runtime -t devgrill/web:ci .
+      - name: scan the platform image
+        # Pinned to the commit of v0.36.0: a tag can be moved, a commit can't.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: devgrill/platform:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: scan the web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: devgrill/web:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
   hygiene:
     name: hygiene · line endings, secrets, audits
     runs-on: ubuntu-latest

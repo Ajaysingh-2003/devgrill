@@ -65,6 +65,11 @@ PROBE_CPUS = 1.0
 PROBE_MEMORY_MB = 512
 #: oom_score_adj for every sandbox process: well above the platform's 0.
 SANDBOX_OOM_SCORE = 500
+#: CPU weight under contention: the minimum. Weights are per container, and a machine full of
+#: sandboxes is ~10 containers each, so anything higher outweighs the platform's single API
+#: (Docker's default 1024 is cgroup v2 weight 39; 2 is weight 1). Measured: at 256 (weight 10)
+#: the API stopped answering at 10 sessions (Phase 8 capacity test).
+SANDBOX_CPU_SHARES = 2
 _STAGE = "/tmp/devgrill"  # scratch dir inside containers for scripts and patches
 _COMMIT = 'git add -A && git commit -q -m "$MSG"'
 #: The commit that is deployed, per patchable service repo.
@@ -421,6 +426,7 @@ class ComposeDriver:
         return {
             "NetworkMode": self._network(handle),
             "NanoCpus": int(cpus * _SEC),
+            "CpuShares": SANDBOX_CPU_SHARES,
             "Memory": memory_mb * _MIB,
             "MemorySwap": memory_mb * _MIB,  # no swap: a leak ends in an OOM kill, as in prod
             "PidsLimit": pids,

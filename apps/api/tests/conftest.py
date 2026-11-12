@@ -53,7 +53,7 @@ def api_settings(migrated_database: str) -> Settings:
         auth_audience=AUDIENCE,
         internal_hmac_secret=TEST_SECRET,
         guest_token_secret=TEST_SECRET,
-        admin_github_logins="root-admin",
+        admin_github_ids="4242",
         rate_limit_default=1000,
     )
 
@@ -96,3 +96,33 @@ def fakes(api: TestClient) -> tuple[FakeOrchestrator, FakeGateway]:
     api.app.state.gateway = gateway  # type: ignore[attr-defined]
     api.app.state.settings.content_root = CONTENT  # type: ignore[attr-defined]
     return orchestrator, gateway
+
+
+@pytest.fixture
+def root_admin(api: TestClient, auth: AuthHeaders) -> Callable[..., dict[str, str]]:
+    """`root_admin(user_id=None)` -> headers for an admin made the way production makes one:
+    the sign-in hook reports a GitHub account id listed in ADMIN_GITHUB_IDS (4242 here)."""
+    import json
+    import time
+
+    from devgrill_api.auth import internal
+
+    def make(user_id: uuid.UUID | None = None) -> dict[str, str]:
+        user_id = user_id or uuid.uuid4()
+        raw = json.dumps(
+            {"user_id": str(user_id), "login": "root-admin", "github_id": "4242"}
+        ).encode()
+        stamp = int(time.time())
+        res = api.post(
+            "/internal/profiles",
+            content=raw,
+            headers={
+                "content-type": "application/json",
+                "x-devgrill-timestamp": str(stamp),
+                "x-devgrill-signature": internal.sign(TEST_SECRET, stamp, raw),
+            },
+        )
+        assert res.status_code == 200, res.text
+        return auth(user_id, login="root-admin")
+
+    return make

@@ -49,3 +49,9 @@ content/.schema/
 
 # scripts/attempt_e2e.py process logs
 .e2e-*.log
+
+# Postgres backups (scripts/db_backup.py): never committed
+backups/
+
+# The local TLS proxy's root CA for Docker builds (infra/docker/README.md): not committed
+infra/docker/extra-ca.pem

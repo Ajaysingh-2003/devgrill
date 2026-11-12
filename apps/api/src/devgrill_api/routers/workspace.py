@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi import Path as PathParam
 from sqlalchemy import func, select
 
@@ -43,6 +43,7 @@ from devgrill_api.deps import GuestJti, OptionalUser, SessionDep, SettingsDep
 from devgrill_api.errors import AppError
 from devgrill_api.gateway import Gateway, HttpGateway
 from devgrill_api.orchestrator import OrchestratorError
+from devgrill_api.ratelimit import rate_limit
 from devgrill_api.routers.attempts import (
     _attempt_out,
     _orchestrator,
@@ -191,7 +192,14 @@ async def get_workspace(
     )
 
 
-@router.post("/attempts/{attempt_id}/ws-ticket", response_model=TicketOut, status_code=201)
+@router.post(
+    "/attempts/{attempt_id}/ws-ticket",
+    response_model=TicketOut,
+    status_code=201,
+    # A browser asks for a few a minute (connect, reconnect); scripts asking for hundreds
+    # to open sockets are stopped here (Phase 8 review, F2).
+    dependencies=[Depends(rate_limit("ws-ticket", limit=30, window_s=60))],
+)
 async def create_ws_ticket(
     attempt_id: uuid.UUID,
     body: TicketIn,

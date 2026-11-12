@@ -1,0 +1,299 @@
+{
+  "uid": "devgrill-slos",
+  "title": "DevGrill: platform SLOs",
+  "tags": ["devgrill"],
+  "timezone": "Asia/Kolkata",
+  "schemaVersion": 41,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Attempt start success (target 99%)",
+      "description": "Red? https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md",
+      "links": [
+        {
+          "title": "Runbook",
+          "url": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md"
+        }
+      ],
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "devgrill-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "devgrill-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH started AS (\n  SELECT a.state,\n         EXISTS (SELECT 1 FROM app.attempt_events e\n                 WHERE e.attempt_id = a.id AND e.type = 'state'\n                   AND e.payload->>'to' = 'active') AS reached\n  FROM app.attempts a\n  WHERE $__timeFilter(a.started_at)\n)\nSELECT 100.0 * count(*) FILTER (WHERE reached)\n       / NULLIF(count(*) FILTER (WHERE reached OR state = 'failed'), 0) AS \"start success %\"\nFROM started",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 95.0
+              },
+              {
+                "color": "green",
+                "value": 99.0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "textMode": "value_and_name"
+      },
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Verify success (target 99%)",
+      "description": "Red? https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md",
+      "links": [
+        {
+          "title": "Runbook",
+          "url": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md"
+        }
+      ],
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "devgrill-pg"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "devgrill-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE status IN ('passed', 'partial', 'failed'))\n       / NULLIF(count(*) FILTER (WHERE status IN ('passed', 'partial', 'failed', 'error')), 0)\n       AS \"verify success %\"\nFROM app.verify_runs\nWHERE $__timeFilter(started_at)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 95.0
+              },
+              {
+                "color": "green",
+                "value": 99.0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "textMode": "value_and_name"
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Time to active",
+      "description": "Red? https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md",
+      "links": [
+        {
+          "title": "Runbook",
+          "url": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md"
+        }
+      ],
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "devgrill-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "devgrill-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s) AS \"p50 s\",\n       percentile_cont(0.95) WITHIN GROUP (ORDER BY s) AS \"p95 s\"\nFROM (\n  SELECT EXTRACT(EPOCH FROM (min(e.ts) - a.started_at)) AS s\n  FROM app.attempts a JOIN app.attempt_events e\n    ON e.attempt_id = a.id AND e.type = 'state' AND e.payload->>'to' = 'active'\n  WHERE $__timeFilter(a.started_at)\n  GROUP BY a.id, a.started_at\n) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 45.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "textMode": "value_and_name"
+      },
+      "id": 3
+    },
+    {
+      "type": "timeseries",
+      "title": "Attempts started and failed",
+      "description": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md",
+      "links": [
+        {
+          "title": "Runbook",
+          "url": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md"
+        }
+      ],
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "devgrill-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "devgrill-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(a.started_at, '1h'),\n       count(*) FILTER (WHERE a.state <> 'failed') AS \"started\",\n       count(*) FILTER (WHERE a.state = 'failed') AS \"failed\"\nFROM app.attempts a\nWHERE $__timeFilter(a.started_at)\nGROUP BY 1 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 4
+    },
+    {
+      "type": "table",
+      "title": "Sandbox start failures",
+      "description": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md",
+      "links": [
+        {
+          "title": "Runbook",
+          "url": "https://github.com/Ajaysingh-2003/devgrill/blob/main/docs/runbooks/sandbox-start-failures.md"
+        }
+      ],
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "devgrill-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "devgrill-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT a.started_at AS \"when\", sc.slug AS drill,\n       COALESCE(e.payload->>'reason', '') AS reason\nFROM app.attempts a\nJOIN app.scenario_versions sv ON sv.id = a.scenario_version_id\nJOIN app.scenarios sc ON sc.id = sv.scenario_id\nLEFT JOIN LATERAL (\n  SELECT payload FROM app.attempt_events\n  WHERE attempt_id = a.id AND type = 'state' AND payload->>'to' = 'failed'\n  ORDER BY id DESC LIMIT 1\n) e ON true\nWHERE a.state = 'failed' AND $__timeFilter(a.started_at)\nORDER BY a.started_at DESC LIMIT 50",
+          "refId": "A"
+        }
+      ],
+      "id": 5
+    }
+  ]
+}

@@ -7,7 +7,7 @@ export function refusal(response: Response | undefined, what: string) {
   if (response?.status === 401 || response?.status === 403) {
     return (
       <EmptyState icon={ShieldAlert} title={`${what} needs another role`}>
-        Ask an admin to grant it in Users. Locally, add your GitHub login to ADMIN_GITHUB_LOGINS and sign in
+        Ask an admin to grant it in Users. Locally, add your GitHub account id to ADMIN_GITHUB_IDS and sign in
         again.
       </EmptyState>
     );

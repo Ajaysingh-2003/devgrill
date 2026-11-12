@@ -67,6 +67,8 @@ Slug = Annotated[str, PathParam(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=
 #: The panels a recording can feed; the terminal and the war room need a live system.
 RECORDED_TOOLS = ("overview", "logs", "database", "cache", "code", "deploys")
 REVIEW_BUSY = "Write-up reviews are unavailable right now. Your answers are saved."
+#: Longer than a model call can take (llm_timeout_s), so a crashed request frees it.
+REVIEW_LOCK_S = 120
 
 
 @lru_cache(maxsize=256)
@@ -301,6 +303,25 @@ async def review_case_file(
 ) -> CaseReviewOut:
     """An AI read of the optional write-up, once per case file, within the plan's allowance
     for write-up reviews (it counts with postmortem reviews)."""
+    # One review at a time per player: the allowance and "once per case file" are checked
+    # before the model call and saved after it, so two at once could both pass (review F6).
+    lock = f"case-review:{user.id}"
+    if not await request.app.state.valkey.set(lock, "1", nx=True, ex=REVIEW_LOCK_S):
+        raise AppError(409, "review_in_progress", "A review is already being written. One moment.")
+    try:
+        return await _review(request, session, settings, slug, body, user)
+    finally:
+        await request.app.state.valkey.delete(lock)
+
+
+async def _review(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    slug: str,
+    body: CaseReviewIn,
+    user: User,
+) -> CaseReviewOut:
     row, spec, _ = await _found(session, settings.content_root, slug)
     play = await repo.play(session, user.id, row.scenario.id)
     if play is None:

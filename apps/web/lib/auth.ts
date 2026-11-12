@@ -51,10 +51,15 @@ export const auth = betterAuth({
     session: {
       create: {
         // Every sign-in (the first one included) tells the API the user exists: it creates
-        // the profile idempotently and keeps admin roles (ADMIN_GITHUB_LOGINS) in step.
+        // the profile idempotently and grants admin to listed GitHub ids (ADMIN_GITHUB_IDS).
         after: async (session, ctx) => {
           const user = await ctx?.context.internalAdapter.findUserById(session.userId);
-          if (user) await syncProfile(user);
+          if (!user) return;
+          // GitHub's numeric id for the linked account: admin roles go by it, not by the login
+          // (which can be renamed and claimed by someone else).
+          const accounts = (await ctx?.context.internalAdapter.findAccounts(session.userId)) ?? [];
+          const github = accounts.find((a) => a.providerId === "github");
+          await syncProfile({ ...user, githubId: github?.accountId ?? null });
         },
       },
     },

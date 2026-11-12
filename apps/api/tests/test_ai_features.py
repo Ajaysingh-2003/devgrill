@@ -289,7 +289,7 @@ async def test_reviews_are_unavailable_without_ai_and_can_be_asked_again(
 
 
 async def test_the_coach_and_the_classifier_read_a_finished_attempt(
-    api, seeded, auth, fakes
+    api, seeded, auth, fakes, root_admin
 ) -> None:  # type: ignore[no-untyped-def]
     attempt_id, headers = await started(api, seeded, auth)
     await finish(seeded, attempt_id, rolled_back=False)
@@ -350,7 +350,7 @@ async def test_the_coach_and_the_classifier_read_a_finished_attempt(
     )
     assert candidate is not None and candidate.status == "open"
 
-    admin = auth(uuid.uuid4(), login="root-admin")
+    admin = root_admin()
     groups = api.get("/v1/admin/approach-candidates", headers=admin).json()
     assert any(c["attempt_id"] == str(attempt_id) for g in groups for c in g["candidates"])
     res = api.post(
@@ -371,7 +371,7 @@ async def test_guests_get_no_review_after_the_fact(api, seeded, auth, fakes) -> 
     assert await assist.review_attempt(factory, FakeLlm(), attempt_id) is None
 
 
-async def test_admin_sees_ai_spend(api, seeded, auth, fakes) -> None:  # type: ignore[no-untyped-def]
+async def test_admin_sees_ai_spend(api, seeded, auth, fakes, root_admin) -> None:  # type: ignore[no-untyped-def]
     attempt_id, _ = await started(api, seeded, auth)
     for feature, cost, status in (
         ("persona", "0.0004", "ok"),
@@ -392,7 +392,7 @@ async def test_admin_sees_ai_spend(api, seeded, auth, fakes) -> None:  # type: i
             )
         )
     await seeded.commit()
-    body = api.get("/v1/admin/ai/costs", headers=auth(uuid.uuid4(), login="root-admin")).json()
+    body = api.get("/v1/admin/ai/costs", headers=root_admin()).json()
     assert body["spent_today_usd"] >= 0.0204
     grade = next(f for f in body["features"] if f["feature"] == "grade")
     assert (grade["calls"], grade["errors"]) >= (2, 1)

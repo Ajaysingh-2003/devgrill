@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 const SECTIONS: (NavItem & { needs: string })[] = [
   { href: "/admin", label: "Scenarios", needs: "view_console" },
   { href: "/admin/analytics", label: "Analytics", needs: "view_console" },
+  { href: "/admin/feedback", label: "Feedback", needs: "view_console" },
   { href: "/admin/ai", label: "AI and fixes", needs: "review_fixes" },
   { href: "/admin/users", label: "Users", needs: "manage_users" },
   { href: "/admin/audit", label: "Audit log", needs: "view_audit" },

@@ -46,6 +46,15 @@ from devgrill_gateway.operations import OperationError, Operations
 log = structlog.get_logger(__name__)
 
 MAX_FRAME_BYTES = 64 * 1024
+#: Open sockets per attempt and kind (Phase 8 review, F2): a new one closes the oldest, so a
+#: reload or a second tab still works and nobody can pile up shells or Docker execs.
+MAX_SOCKETS = {"terminal": 2, "telemetry": 3}
+#: Terminal input: a burst of this many bytes, then this many a second (a paste slows down,
+#: nothing is dropped).
+INPUT_BURST_BYTES = 256 * 1024
+INPUT_BYTES_PER_S = 64 * 1024
+#: Resizes faster than this are dropped (each one is a Docker API call).
+RESIZE_EVERY_S = 0.1
 MAX_RECORDING_BYTES = 5 * 1024 * 1024
 TOUCH_EVERY_S = 20.0
 LOG_BUFFER = 2000
@@ -58,6 +67,7 @@ STATE_CHECK_S = 5.0
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_FORBIDDEN_ORIGIN = 4403
 CLOSE_NOT_READY = 4409
+CLOSE_REPLACED = 4411
 CLOSE_ENDED = 4410
 
 
@@ -112,6 +122,7 @@ class Channels:
         self.store = store
         self._temporal: Any = None
         self._last_touch: dict[uuid.UUID, float] = {}
+        self._open: dict[tuple[uuid.UUID, str], list[WebSocket]] = {}
 
     # ------------------------------------------------------------------------- admission
 
@@ -134,6 +145,23 @@ class Channels:
             await self._refuse(ws, CLOSE_UNAUTHORIZED, "bad or used ticket")
             return False
         return True
+
+    async def _hold(self, ws: WebSocket, attempt_id: uuid.UUID, kind: str) -> None:
+        """Count this socket against its attempt's cap, closing the oldest past it."""
+        held = self._open.setdefault((attempt_id, kind), [])
+        held.append(ws)
+        while len(held) > MAX_SOCKETS[kind]:
+            oldest = held.pop(0)
+            log.info("gateway.socket_replaced", attempt_id=str(attempt_id), kind=kind)
+            with contextlib.suppress(Exception):
+                await oldest.close(code=CLOSE_REPLACED, reason="opened somewhere else")
+
+    def _release(self, ws: WebSocket, attempt_id: uuid.UUID, kind: str) -> None:
+        held = self._open.get((attempt_id, kind), [])
+        if ws in held:
+            held.remove(ws)
+        if not held:
+            self._open.pop((attempt_id, kind), None)
 
     async def _touch(self, attempt_id: uuid.UUID) -> None:
         """Tell the workflow the player is active (resets the idle timer), at most every 20 s."""
@@ -166,6 +194,7 @@ class Channels:
             await self._refuse(ws, code, exc.detail)
             return
         await ws.accept()
+        await self._hold(ws, attempt_id, "terminal")
         self.bridges.ensure(attempt_id)
         cols, rows = max(20, min(cols, 400)), max(5, min(rows, 200))
         try:
@@ -178,9 +207,13 @@ class Channels:
                 env={"TERM": "xterm-256color", "LANG": "C.UTF-8"},
             )
         except SandboxError as exc:
-            await ws.close(code=CLOSE_NOT_READY, reason=str(exc)[:120])
+            self._release(ws, attempt_id, "terminal")
+            log.warning("terminal.open_failed", attempt_id=str(attempt_id), error=str(exc)[:300])
+            await ws.close(code=CLOSE_NOT_READY, reason="the shell isn't ready")
             return
         cast = Asciicast(cols, rows)
+        bucket = _Bucket(INPUT_BURST_BYTES, INPUT_BYTES_PER_S)
+        last_resize = [0.0]
         log.info("terminal.opened", attempt_id=str(attempt_id))
 
         async def screen_to_browser() -> None:
@@ -197,15 +230,17 @@ class Channels:
                     if len(data) > MAX_FRAME_BYTES:
                         await ws.close(code=1009)
                         return
+                    await bucket.take(len(data))
                     await pty.write(data)
                     await self._touch(attempt_id)
                 elif (text := message.get("text")) is not None:
                     if len(text) > MAX_FRAME_BYTES:
                         await ws.close(code=1009)
                         return
-                    await self._control(ws, pty, cast, text)
+                    await self._control(ws, pty, cast, text, last_resize)
 
         async def finish() -> None:
+            self._release(ws, attempt_id, "terminal")
             with contextlib.suppress(Exception):
                 await pty.close()
             if ws.client_state is WebSocketState.CONNECTED:
@@ -222,15 +257,27 @@ class Channels:
             await asyncio.shield(finish())
 
     @staticmethod
-    async def _control(ws: WebSocket, pty: Any, cast: Asciicast, text: str) -> None:
+    async def _control(
+        ws: WebSocket, pty: Any, cast: Asciicast, text: str, last_resize: list[float]
+    ) -> None:
+        """Control messages from the browser; anything malformed is ignored."""
         try:
             message = json.loads(text)
         except json.JSONDecodeError:
             return
+        if not isinstance(message, dict):
+            return
         match message.get("type"):
             case "resize":
-                cols = max(20, min(int(message.get("cols", 80)), 400))
-                rows = max(5, min(int(message.get("rows", 24)), 200))
+                now = time.monotonic()
+                if now - last_resize[0] < RESIZE_EVERY_S:
+                    return
+                try:
+                    cols = max(20, min(int(message.get("cols", 80)), 400))
+                    rows = max(5, min(int(message.get("rows", 24)), 200))
+                except TypeError, ValueError:
+                    return
+                last_resize[0] = now
                 await pty.resize(cols, rows)
                 cast.resize(cols, rows)
             case "ping":
@@ -263,6 +310,13 @@ class Channels:
             await self._refuse(ws, code, exc.detail)
             return
         await ws.accept()
+        await self._hold(ws, attempt_id, "telemetry")
+        try:
+            await self._telemetry(ws, attempt_id, sb)
+        finally:
+            self._release(ws, attempt_id, "telemetry")
+
+    async def _telemetry(self, ws: WebSocket, attempt_id: uuid.UUID, sb: Any) -> None:
         app = sb.bundle.base_app
         slo = sb.bundle.scenario.slo
         await ws.send_json(
@@ -362,3 +416,20 @@ async def _first_to_finish(*coros: Any) -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class _Bucket:
+    """A token bucket that waits instead of refusing: input beyond the rate is slowed down."""
+
+    def __init__(self, burst: int, per_s: int) -> None:
+        self.burst, self.per_s = burst, per_s
+        self.tokens = float(burst)
+        self.at = time.monotonic()
+
+    async def take(self, n: int) -> None:
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.at) * self.per_s)
+        self.at = now
+        self.tokens -= n
+        if self.tokens < 0:
+            await asyncio.sleep(-self.tokens / self.per_s)

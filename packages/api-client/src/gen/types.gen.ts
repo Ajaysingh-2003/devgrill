@@ -1490,6 +1490,92 @@ export type DeployOut = {
 export type Difficulty = 'sev4' | 'sev3' | 'sev2' | 'sev1';
 
 /**
+ * DrillFeedbackIn
+ *
+ * A player's read of a drill once it's over: 1 (not at all) to 5 (completely).
+ */
+export type DrillFeedbackIn = {
+    /**
+     * Check Fair
+     */
+    check_fair: number;
+    /**
+     * Clues Fair
+     */
+    clues_fair: number;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Story Clear
+     */
+    story_clear: number;
+};
+
+/**
+ * DrillFeedbackOut
+ */
+export type DrillFeedbackOut = {
+    /**
+     * Check Fair
+     */
+    check_fair: number;
+    /**
+     * Clues Fair
+     */
+    clues_fair: number;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Story Clear
+     */
+    story_clear: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DrillFeedbackSummary
+ *
+ * Per drill, for the playtest: how many answered, the mean of each question, the notes.
+ */
+export type DrillFeedbackSummary = {
+    /**
+     * Check Fair
+     */
+    check_fair: number;
+    /**
+     * Clues Fair
+     */
+    clues_fair: number;
+    /**
+     * Notes
+     */
+    notes: Array<FeedbackNote>;
+    /**
+     * Responses
+     */
+    responses: number;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Story Clear
+     */
+    story_clear: number;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * EmailPauseOut
  */
 export type EmailPauseOut = {
@@ -1503,6 +1589,32 @@ export type EmailPauseOut = {
  * ExperienceLevel
  */
 export type ExperienceLevel = 'student' | '0-2' | '2-5' | '5+';
+
+/**
+ * FeedbackNote
+ */
+export type FeedbackNote = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Check Fair
+     */
+    check_fair: number;
+    /**
+     * Clues Fair
+     */
+    clues_fair: number;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Story Clear
+     */
+    story_clear: number;
+};
 
 /**
  * FieldError
@@ -3575,6 +3687,71 @@ export type AdminAuditResponses = {
 
 export type AdminAuditResponse = AdminAuditResponses[keyof AdminAuditResponses];
 
+export type AdminFeedbackData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/admin/feedback';
+};
+
+export type AdminFeedbackErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type AdminFeedbackError = AdminFeedbackErrors[keyof AdminFeedbackErrors];
+
+export type AdminFeedbackResponses = {
+    /**
+     * Response Admin Feedback
+     *
+     * Successful Response
+     */
+    200: Array<DrillFeedbackSummary>;
+};
+
+export type AdminFeedbackResponse = AdminFeedbackResponses[keyof AdminFeedbackResponses];
+
 export type AdminMeData = {
     body?: never;
     headers?: {
@@ -4867,6 +5044,150 @@ export type ExtendAttemptResponses = {
 };
 
 export type ExtendAttemptResponse = ExtendAttemptResponses[keyof ExtendAttemptResponses];
+
+export type GetDrillFeedbackData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Guest-Token
+         */
+        'x-guest-token'?: string | null;
+    };
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+    };
+    query?: never;
+    url: '/v1/attempts/{attempt_id}/feedback';
+};
+
+export type GetDrillFeedbackErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type GetDrillFeedbackError = GetDrillFeedbackErrors[keyof GetDrillFeedbackErrors];
+
+export type GetDrillFeedbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrillFeedbackOut;
+};
+
+export type GetDrillFeedbackResponse = GetDrillFeedbackResponses[keyof GetDrillFeedbackResponses];
+
+export type SaveDrillFeedbackData = {
+    body: DrillFeedbackIn;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Guest-Token
+         */
+        'x-guest-token'?: string | null;
+    };
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+    };
+    query?: never;
+    url: '/v1/attempts/{attempt_id}/feedback';
+};
+
+export type SaveDrillFeedbackErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type SaveDrillFeedbackError = SaveDrillFeedbackErrors[keyof SaveDrillFeedbackErrors];
+
+export type SaveDrillFeedbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: DrillFeedbackOut;
+};
+
+export type SaveDrillFeedbackResponse = SaveDrillFeedbackResponses[keyof SaveDrillFeedbackResponses];
 
 export type ReadFileData = {
     body?: never;

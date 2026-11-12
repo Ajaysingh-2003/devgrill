@@ -32,6 +32,7 @@ from devgrill.infra.models import (
     Attempt,
     AttemptEvent,
     Challenge,
+    DrillFeedback,
     Postmortem,
     PostmortemGrade,
     Scenario,
@@ -59,6 +60,8 @@ from devgrill_api.schemas import (
     CriterionReviewOut,
     DebriefApproachOut,
     DebriefOut,
+    DrillFeedbackIn,
+    DrillFeedbackOut,
     MasteryOut,
     NextDrillOut,
     PostmortemIn,
@@ -581,3 +584,46 @@ async def review_postmortem(
     review = await _review(session, doc, spec)
     assert review is not None
     return review
+
+
+# --------------------------------------------------------------- drill feedback (phase 8)
+
+
+@router.get("/attempts/{attempt_id}/feedback", response_model=DrillFeedbackOut)
+async def get_drill_feedback(
+    attempt_id: uuid.UUID, session: SessionDep, user: OptionalUser, jti: GuestJti
+) -> DrillFeedbackOut:
+    """What the player said about this drill, if anything (404 until they answer)."""
+    attempt = await _ended(session, attempt_id, user, jti)
+    found = await session.get(DrillFeedback, attempt.id)
+    if found is None:
+        raise AppError(404, "no_feedback", "No feedback yet.")
+    return DrillFeedbackOut.model_validate(found)
+
+
+@router.put("/attempts/{attempt_id}/feedback", response_model=DrillFeedbackOut)
+async def save_drill_feedback(
+    attempt_id: uuid.UUID,
+    body: DrillFeedbackIn,
+    session: SessionDep,
+    user: OptionalUser,
+    jti: GuestJti,
+) -> DrillFeedbackOut:
+    """Three questions about the drill, once it's over (the playtest's fairness check).
+    Saving again replaces the answer."""
+    attempt = await _ended(session, attempt_id, user, jti)
+    note = (body.note or "").strip() or None
+    found = await session.get(DrillFeedback, attempt.id)
+    if found is None:
+        found = DrillFeedback(attempt_id=attempt.id)
+        session.add(found)
+    found.story_clear, found.clues_fair, found.check_fair = (
+        body.story_clear,
+        body.clues_fair,
+        body.check_fair,
+    )
+    found.note = note
+    found.updated_at = datetime.now(UTC)
+    await session.flush()
+    await session.refresh(found)
+    return DrillFeedbackOut.model_validate(found)

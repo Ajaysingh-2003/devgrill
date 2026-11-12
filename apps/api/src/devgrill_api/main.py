@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from devgrill import __version__
 from devgrill.config import BRAND_NAME, Settings, get_settings
@@ -101,6 +102,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_age=600,
     )
     app.add_middleware(RequestIdMiddleware)
+    # Outermost: every request's client is the browser the web server forwarded, when the
+    # direct peer is trusted; otherwise the peer itself (a forged header from anyone else is
+    # ignored). Rate limits are per client, not per web server.
+    trusted = [h.strip() for h in settings.forwarded_allow_ips.split(",") if h.strip()]
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=trusted or "127.0.0.1")
     install_error_handlers(app)
 
     app.include_router(health.router)

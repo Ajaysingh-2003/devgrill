@@ -101,7 +101,8 @@ async def _user_from_token(
                     email=claims.email,
                     image=claims.image,
                 ),
-                admin_logins=settings.admin_logins,
+                # No role from here: only the sign-in hook, which knows the GitHub id, grants one.
+                admin_ids=frozenset(),
             )
         if created:
             log.info("profile_created_lazily", user_id=str(user_id))

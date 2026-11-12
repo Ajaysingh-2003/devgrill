@@ -67,6 +67,23 @@ async def dispatch(
         return exc.status, {"error": exc.detail}
     except (SandboxError, ValueError) as exc:
         return 502, {"error": str(exc)[:500]}
+    except TypeError:
+        return 400, {"error": "malformed request"}
+
+
+#: A player has root in the sandbox and can send the relay anything, as fast as they like
+#: (Phase 8 review, F4): commands in flight per sandbox, changes waiting their turn, and the
+#: longest a request line may be.
+MAX_INFLIGHT = 8
+MAX_QUEUED_CHANGES = 4
+MAX_LINE_BYTES = 128 * 1024
+CHANGES = {"restart", "deploy", "rollback"}
+
+
+def _changes_something(request: dict[str, Any]) -> bool:
+    parts = [p for p in urlsplit(str(request.get("path", ""))).path.split("/") if p]
+    method = str(request.get("method", "GET")).upper()
+    return method == "POST" and bool(parts) and parts[0] in CHANGES
 
 
 class ControlBridges:
@@ -88,24 +105,50 @@ class ControlBridges:
             return
         log.info("control.bridge_started", attempt_id=str(attempt_id))
         write_lock = asyncio.Lock()
+        # Changes (restart, deploy, rollback) go one at a time: each is Docker work and rows.
+        change_lock = asyncio.Lock()
+        queued_changes = 0
         inflight: set[asyncio.Task[None]] = set()
+
+        async def reply(request: dict[str, Any], status: int, body: dict[str, Any]) -> None:
+            line = json.dumps({"id": request.get("id"), "status": status, "body": body})
+            async with write_lock:
+                await relay.write(line.encode() + b"\n")
 
         async def answer(request: dict[str, Any]) -> None:
             # Requests run concurrently: a slow deploy must not block `devgrill status`.
-            status, body = await dispatch(self.ops, attempt_id, request)
-            reply = json.dumps({"id": request.get("id"), "status": status, "body": body})
-            async with write_lock:
-                await relay.write(reply.encode() + b"\n")
+            nonlocal queued_changes
+            if not _changes_something(request):
+                await reply(request, *await dispatch(self.ops, attempt_id, request))
+                return
+            if queued_changes >= MAX_QUEUED_CHANGES:
+                await reply(request, 429, {"error": "another change is still running; try again"})
+                return
+            queued_changes += 1
+            try:
+                async with change_lock:
+                    result = await dispatch(self.ops, attempt_id, request)
+            finally:
+                queued_changes -= 1
+            await reply(request, *result)
 
         buffer = b""
         try:
             while (chunk := await relay.read()) is not None:
                 buffer += chunk
+                if len(buffer) > MAX_LINE_BYTES and b"\n" not in buffer:
+                    buffer = b""  # a line longer than any real request: drop it
+                    continue
                 while b"\n" in buffer:
                     line, buffer = buffer.split(b"\n", 1)
                     try:
                         request = json.loads(line)
                     except json.JSONDecodeError:
+                        continue
+                    if not isinstance(request, dict):
+                        continue
+                    if len(inflight) >= MAX_INFLIGHT:
+                        await reply(request, 429, {"error": "too many commands at once"})
                         continue
                     task = asyncio.create_task(answer(request))
                     inflight.add(task)

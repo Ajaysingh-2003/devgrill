@@ -1,5 +1,24 @@
+import dns from "node:dns";
 import { defineConfig, devices } from "@playwright/test";
-import { API_URL, IDP_URL, PYTHON, ROOT, STACK_ENV, WEB_PORT, WEB_URL } from "./e2e/stack.mjs";
+import { API_URL, IDP_URL, PROD_LOCAL, PYTHON, ROOT, STACK_ENV, WEB_PORT, WEB_URL } from "./e2e/stack.mjs";
+
+// prod-local: browsers resolve *.localhost to this machine, Node's resolver doesn't, and tests
+// that call the site from Node (the `request` fixture) would get ENOTFOUND. Every worker loads
+// this file, so the mapping holds wherever such a request is made.
+if (PROD_LOCAL) {
+  const local = (host: string) => (host.endsWith(".localhost") ? "127.0.0.1" : host);
+  const lookup = dns.lookup;
+  const promised = dns.promises.lookup;
+  Object.assign(dns, {
+    lookup: (host: string, ...rest: unknown[]) =>
+      (lookup as (...args: unknown[]) => void)(local(host), ...rest),
+  });
+  // Playwright's request fixture resolves through the promise API.
+  Object.assign(dns.promises, {
+    lookup: (host: string, ...rest: unknown[]) =>
+      (promised as (...args: unknown[]) => Promise<unknown>)(local(host), ...rest),
+  });
+}
 
 /**
  * End-to-end: the production web build, the API and a mock GitHub, on their own ports and
@@ -17,10 +36,13 @@ export default defineConfig({
   use: {
     baseURL: WEB_URL,
     trace: "retain-on-failure",
+    // prod-local: Caddy's own local CA (trusting it in the OS is a one-time step for people).
+    ignoreHTTPSErrors: PROD_LOCAL,
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
+  // prod-local brings its own API and web (just prod-e2e); only the mock GitHub runs here.
   webServer: [
     {
       command: "node e2e/mock-github.mjs",
@@ -44,5 +66,5 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
     },
-  ],
+  ].filter((server, i) => !PROD_LOCAL || i === 0),
 });

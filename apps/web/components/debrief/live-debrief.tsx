@@ -6,6 +6,8 @@ import { VerifyCelebration } from "@devgrill/ui/components/devgrill/verify-celeb
 import { cn } from "@devgrill/ui/lib/utils";
 import { ApproachExplorer } from "@/components/approach-explorer";
 import { IncidentPageHeader } from "@/components/incident-page-header";
+import { DEMO_ID } from "@/components/workspace/ids";
+import { DrillFeedback } from "./drill-feedback";
 import { Settling } from "./settling";
 import { ShareResult } from "./share-result";
 import { clock, minutes, toProbeRow } from "./format";
@@ -324,6 +326,7 @@ export function LiveDebrief({
                 Try this drill again
               </Link>
             ) : null}
+            {d.attempt.id !== DEMO_ID ? <DrillFeedback attemptId={d.attempt.id} /> : null}
           </aside>
         </div>
       </main>

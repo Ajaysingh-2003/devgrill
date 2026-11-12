@@ -28,6 +28,8 @@ class Identity:
     name: str | None = None
     email: str | None = None
     image: str | None = None
+    #: GitHub's numeric account id (the linked account), when the sign-in hook knows it.
+    github_id: str | None = None
 
 
 def handle_candidate(identity: Identity) -> str:
@@ -50,7 +52,7 @@ async def get_by_handle(session: AsyncSession, handle: str) -> Profile | None:
 
 
 async def ensure(
-    session: AsyncSession, identity: Identity, *, admin_logins: frozenset[str] = frozenset()
+    session: AsyncSession, identity: Identity, *, admin_ids: frozenset[str] = frozenset()
 ) -> tuple[Profile, bool]:
     """Return the user's profile, creating it (and its defaults) if needed.
 
@@ -59,7 +61,7 @@ async def ensure(
     """
     existing = await get(session, identity.user_id)
     if existing is not None:
-        await _grant_configured_admin(session, existing, identity, admin_logins)
+        await _grant_configured_admin(session, existing, identity, admin_ids)
         # The sign-in hook knows the current email; requests without one leave it alone.
         if identity.email and existing.email != identity.email:
             existing.email = identity.email
@@ -68,7 +70,7 @@ async def ensure(
 
     base = handle_candidate(identity)
     roles = [Role.USER.value]
-    if identity.login and identity.login.lower() in admin_logins:
+    if identity.github_id and identity.github_id in admin_ids:
         roles.append(Role.ADMIN.value)
 
     for attempt in range(8):
@@ -110,11 +112,11 @@ async def ensure(
 
 
 async def _grant_configured_admin(
-    session: AsyncSession, profile: Profile, identity: Identity, admin_logins: frozenset[str]
+    session: AsyncSession, profile: Profile, identity: Identity, admin_ids: frozenset[str]
 ) -> None:
     if (
-        identity.login
-        and identity.login.lower() in admin_logins
+        identity.github_id
+        and identity.github_id in admin_ids
         and Role.ADMIN.value not in profile.roles
     ):
         profile.roles = [*profile.roles, Role.ADMIN.value]
