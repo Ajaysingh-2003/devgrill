@@ -591,6 +591,15 @@ class GuestTokenOut(Model):
     expires_at: datetime
 
 
+class QuickfireBestOut(Model):
+    """Quick Fire on a profile: the rating and the best scores (ADR 026)."""
+
+    rating: float
+    runs: int
+    best_3m: int
+    best_5m: int
+
+
 class PublicProfile(Model):
     handle: str
     display_name: str
@@ -598,6 +607,8 @@ class PublicProfile(Model):
     created_at: datetime
     resolved: int
     ratings: list[TrackRating]
+    #: None until the player has finished a signed-in Quick Fire run.
+    quickfire: QuickfireBestOut | None = None
 
 
 # -------------------------------------------------------------------------- admin
@@ -1033,6 +1044,113 @@ class QuickfireAnswerOut(Model):
     correct: bool
     answer: str
     explanation_md: str
+
+
+QuickfireLength = Literal["3m", "5m"]
+TrackSlug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)]
+
+
+class QuickfireRunIn(Input):
+    """Start a run: 3 or 5 minutes, on one track or all of them (ADR 026)."""
+
+    length: QuickfireLength = "3m"
+    track: TrackSlug | None = None
+
+
+class QuickfireServedOut(Model):
+    """The card to answer now, and its place in the run (send it back with the answer)."""
+
+    position: int
+    card: QuickfireCardOut
+
+
+class QuickfireMissOut(Model):
+    """A card answered wrong, to learn from on the results screen."""
+
+    track_title: str
+    prompt: str
+    evidence: list[str]
+    picked: str
+    answer: str
+    explanation_md: str
+
+
+class QuickfireSummaryOut(Model):
+    answered: int
+    right: int
+    points: int
+    best_streak: int
+    end_reason: Literal["time", "strikes", "deck", "replaced"]
+    #: Signed-in runs only: the Quick Fire rating before and after this run.
+    rating_before: float | None = None
+    rating_after: float | None = None
+    #: The best score this player had for this length before the run (None: first run).
+    best_before: int | None = None
+    personal_best: bool = False
+    missed: list[QuickfireMissOut] = Field(default_factory=list)
+
+
+class QuickfireRunOut(Model):
+    id: uuid.UUID
+    length: QuickfireLength
+    track_slug: str | None
+    track_title: str | None
+    started_at: datetime
+    #: The server's deadline. Clients count down from it, corrected by `server_now`.
+    ends_at: datetime
+    server_now: datetime
+    right: int
+    wrong: int
+    strikes_left: int
+    streak: int
+    points: int
+    #: The card to answer now; None once the run is over.
+    current: QuickfireServedOut | None
+    finished: bool
+    summary: QuickfireSummaryOut | None = None
+
+
+class QuickfireRunAnswerIn(Input):
+    position: int = Field(ge=0, le=500)
+    choice: AnswerKey
+
+
+class QuickfireRunAnswerOut(Model):
+    result: QuickfireAnswerOut
+    #: Points this answer earned (right, quick, and in a row).
+    earned: int
+    run: QuickfireRunOut
+
+
+class QuickfireRecentOut(Model):
+    id: uuid.UUID
+    length: QuickfireLength
+    track_title: str | None
+    right: int
+    points: int
+    finished_at: datetime
+
+
+class QuickfireStatsOut(Model):
+    """A player's Quick Fire rating, personal bests and recent runs."""
+
+    rating: float | None
+    rd: float | None
+    runs: int
+    best_3m: int
+    best_5m: int
+    recent: list[QuickfireRecentOut]
+
+
+class QuickfireShareOut(Model):
+    """A finished run for its share card: score only, never who played or which cards."""
+
+    length: QuickfireLength
+    track_title: str | None
+    right: int
+    points: int
+    best_streak: int
+    played_on: date
 
 
 class CalibrationAnswer(Input):

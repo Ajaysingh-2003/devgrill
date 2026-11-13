@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import type { ShareCardOut } from "@devgrill/api-client";
+import type { QuickfireShareOut, ShareCardOut } from "@devgrill/api-client";
 import { BRAND } from "@devgrill/config/brand";
 import { sevNumber } from "./format";
 import { shareHeading, stopwatch } from "./share";
@@ -128,6 +128,70 @@ export function shareCardImage(
       <div
         style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 10, background: C.sev[sev].fg }}
       />
+    </div>,
+    { ...CARD_SIZE, headers: init?.headers },
+  );
+}
+
+/** Volt and its text colour (the Arcade accent; the same in both themes). */
+const VOLT = { bg: "#b0d753", fg: "#221f1b" };
+
+/** A Quick Fire result: the score, how many right, the length and the track. Never the cards. */
+export function quickfireCardImage(
+  run: QuickfireShareOut,
+  theme: CardTheme,
+  init?: { headers?: Record<string, string> },
+): ImageResponse {
+  const C = PALETTE[theme];
+  const length = run.length === "5m" ? "5 minutes" : "3 minutes";
+  return new ImageResponse(
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        padding: 72,
+        background: C.canvas,
+        color: C.text,
+        fontFamily: "sans-serif",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 30 }}>
+        <div style={{ fontWeight: 700 }}>{BRAND.name}</div>
+        <div
+          style={{
+            display: "flex",
+            padding: "10px 20px",
+            borderRadius: 8,
+            border: `4px solid ${VOLT.fg}`,
+            background: VOLT.bg,
+            color: VOLT.fg,
+            fontWeight: 800,
+          }}
+        >
+          Quick Fire
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 24 }}>
+          <div style={{ fontSize: 168, fontWeight: 800, lineHeight: 1, letterSpacing: -6 }}>
+            {new Intl.NumberFormat("en-IN").format(run.points)}
+          </div>
+          <div style={{ fontSize: 56, fontWeight: 700, color: C.muted }}>points</div>
+        </div>
+        <div style={{ fontSize: 44, fontWeight: 600 }}>
+          {`${run.right} right in ${length}${run.track_title ? `, ${run.track_title}` : ", every track"}`}
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <div style={{ fontSize: 30, color: C.muted }}>
+          {run.best_streak >= 2 ? `${run.best_streak} in a row at best` : "Read the evidence, name the cause"}
+        </div>
+        <div style={{ fontSize: 30, color: C.brand, fontWeight: 700 }}>Can you beat it?</div>
+      </div>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 14, background: VOLT.bg }} />
     </div>,
     { ...CARD_SIZE, headers: init?.headers },
   );

@@ -10,14 +10,14 @@ cards:
       - "12:00  410         150         1,100,000"
       - "15:00  390         150         4,300,000"
     options:
-      - { key: a, text: "The consumer is down" }
-      - { key: b, text: "Messages come in faster than consumers can handle them" }
-      - { key: c, text: "Messages are being lost before the queue" }
+      - { key: a, text: "The consumer crashed at noon, so nothing has been read since then" }
+      - { key: b, text: "Producers send far more than consumers handle, so lag keeps growing" }
+      - { key: c, text: "Messages are lost before the queue, so those emails never go out" }
     answer: b
     explanation: >-
       Consumers still process 150 a second, so they are up, but producers send more than twice
-      that, and the lag keeps growing. Add consumers (and partitions if needed) or make each
-      message cheaper to handle.
+      that, and the lag keeps growing. Nothing is lost: the emails arrive, just late. Add
+      consumers (and partitions if needed) or make each message cheaper to handle.
 
   - slug: queues-poison-message
     kind: log
@@ -30,15 +30,15 @@ cards:
       - "ERROR KeyError: 'currency' in handle_order"
       - "INFO  consuming offset 88121 (partition 3)"
     options:
-      - { key: a, text: "One bad message fails forever and blocks the partition" }
-      - { key: b, text: "The broker is out of disk" }
-      - { key: c, text: "The consumer can't reach the broker" }
-      - { key: d, text: "Two consumers fight over the partition" }
+      - { key: a, text: "One bad message fails every time and blocks the rest of the partition" }
+      - { key: b, text: "The broker ran out of disk, so it can't hand out new messages" }
+      - { key: c, text: "The consumer lost its broker connection and reconnects in a loop" }
+      - { key: d, text: "Two consumers in the group fight over partition 3 and reset its offset" }
     answer: a
     explanation: >-
-      The same offset fails with the same error again and again, so nothing behind it gets
-      processed. Retry a few times, then move the message to a dead-letter queue and keep going,
-      and fix the handler for the missing field.
+      The same offset fails with the same error in our own handler again and again, so nothing
+      behind it gets processed. The broker and connection are fine: the message is read each
+      time. Retry a few times, then move it to a dead-letter queue, and fix the missing field.
 
   - slug: queues-rebalance-storm
     kind: log
@@ -51,15 +51,15 @@ cards:
       - "INFO  batch of 500 records took 412 s to process"
       - "INFO  group rebalancing (generation 1,208)"
     options:
-      - { key: a, text: "The broker restarts every few minutes" }
-      - { key: b, text: "There are more consumers than partitions" }
-      - { key: c, text: "The network between consumer and broker is flaky" }
+      - { key: a, text: "The broker restarts every few minutes, which forces each rebalance" }
+      - { key: b, text: "There are more consumers than partitions, so the group keeps reshuffling" }
+      - { key: c, text: "Flaky network makes consumers miss heartbeats and drop out of the group" }
       - { key: d, text: "A batch takes longer than the poll limit, so consumers get kicked" }
     answer: d
     explanation: >-
       Processing 500 records takes 412 s, longer than the 300 s allowed between polls, so the
-      consumer is removed from the group and everyone rebalances. Fetch smaller batches or speed
-      up the handler so each poll comes in time.
+      consumer leaves the group itself and everyone rebalances. The log names the poll limit, not
+      missed heartbeats. Fetch smaller batches or speed up the handler so each poll comes in time.
 
   - slug: queues-unacked-redelivery
     kind: log
@@ -71,14 +71,14 @@ cards:
       - "          requeueing (redelivered=true)"
       - "consumer: handled order 5512 in 39 s"
     options:
-      - { key: a, text: "The producer sends every order twice" }
+      - { key: a, text: "The producer publishes each order twice after a slow broker ack" }
       - { key: b, text: "Handling takes longer than the ack timeout, so it is redelivered" }
-      - { key: c, text: "The queue is mirrored to two brokers" }
+      - { key: c, text: "The queue is mirrored to two brokers, and each one delivers it" }
     answer: b
     explanation: >-
-      The broker waits 30 s for an acknowledgement, the handler takes about 40 s, so the message
-      goes back on the queue and is handled again. Raise the timeout or speed up the handler, and
-      make handling safe to repeat anyway.
+      The broker waits 30 s for an acknowledgement, the handler takes about 40 s, so the broker
+      requeues the same delivery (redelivered=true) and it is handled again. Raise the timeout or
+      speed up the handler, and make handling safe to repeat anyway.
 
   - slug: queues-auto-ack-loss
     kind: config
@@ -90,14 +90,14 @@ cards:
       - "prefetch: 50"
       - "auto_ack: true"
     options:
-      - { key: a, text: "prefetch is too high" }
-      - { key: b, text: "The queue name is wrong" }
-      - { key: c, text: "Messages are acknowledged on delivery, before the work is done" }
+      - { key: a, text: "prefetch is too high, so the broker drops jobs a worker can't hold" }
+      - { key: b, text: "The worker reads the wrong queue, so its jobs land somewhere else" }
+      - { key: c, text: "Messages are acked on delivery, so a crash loses unfinished work" }
     answer: c
     explanation: >-
       With auto_ack the broker forgets a message as soon as it hands it out, so a crash loses up
-      to 50 prefetched jobs. Acknowledge after the work succeeds so unfinished messages are
-      delivered again.
+      to 50 prefetched jobs. Prefetch only sets how many are lost; it never drops jobs itself.
+      Acknowledge after the work succeeds so unfinished messages are delivered again.
 
   - slug: queues-single-hot-partition
     kind: graph
@@ -111,15 +111,16 @@ cards:
       - "3          88         c-4"
       - "key for all events: tenant_id (tenant 7 = 81% of traffic)"
     options:
-      - { key: a, text: "Consumer c-3 runs on a slower machine" }
-      - { key: b, text: "One big tenant's events all land on one partition" }
-      - { key: c, text: "The topic has too many partitions" }
-      - { key: d, text: "The broker throttles partition 2" }
+      - { key: a, text: "Consumer c-3 runs on a slower machine, so it falls behind the others" }
+      - { key: b, text: "The key sends one big tenant's events, 81% of all, to one partition" }
+      - { key: c, text: "The topic has too many partitions, so new consumers sit idle" }
+      - { key: d, text: "The broker throttles partition 2 because it holds the most data" }
     answer: b
     explanation: >-
-      Messages are partitioned by tenant, and one tenant sends most of the traffic, so a single
-      partition, read by a single consumer, holds all the lag. Only one consumer reads a
-      partition, so more consumers can't help. A finer key spreads the load.
+      Messages are partitioned by tenant, and one tenant sends 81% of the traffic, so a single
+      partition, read by a single consumer, gets most of the work. Any machine would fall behind
+      on that. Only one consumer reads a partition, so more consumers can't help. A finer key
+      spreads the load.
 
   - slug: queues-retry-without-backoff
     kind: diff
@@ -133,14 +134,15 @@ cards:
       - "-        queue.publish(msg, delay=backoff(msg.tries))"
       - "+        queue.publish(msg)"
     options:
-      - { key: a, text: "Failed messages are retried at once, again and again" }
-      - { key: b, text: "The message loses its order id" }
-      - { key: c, text: "Timeouts are no longer caught" }
+      - { key: a, text: "Failed messages are retried at once, so they loop and pile on payments" }
+      - { key: b, text: "The message loses its order id, so every retry fails the same way" }
+      - { key: c, text: "Timeouts are no longer caught, so workers crash and redeliver" }
     answer: a
     explanation: >-
       The delay was removed, so every timeout republishes the message immediately. While payments
       is slow, the same messages loop as fast as workers can take them and add load to the
-      struggling API. Keep the growing delay and a retry limit.
+      struggling API. The message and the except stay the same. Keep the growing delay and a
+      retry limit.
 
   - slug: queues-dlq-filling
     kind: graph
@@ -152,11 +154,323 @@ cards:
       - "refunds.dead      18,224   (+600/hour since 11:00)"
       - "11:00 deploy refunds-worker 3.4.0"
     options:
-      - { key: a, text: "The refunds were never published" }
-      - { key: b, text: "The broker deleted old messages" }
-      - { key: c, text: "Since the deploy, refunds fail and go to the dead-letter queue" }
+      - { key: a, text: "The refunds were never published, so the main queue stays empty" }
+      - { key: b, text: "The broker deleted old messages once the queue hit its size limit" }
+      - { key: c, text: "Since the 11:00 deploy, refunds fail and go to the dead-letter queue" }
     answer: c
     explanation: >-
       The dead-letter queue started growing at the 11:00 deploy, so the new worker version
       rejects refunds after its retries. An empty main queue only means messages leave it, not
-      that they succeed. Alert on dead-letter depth too.
+      that they succeed, and nothing was deleted. Alert on dead-letter depth too.
+
+  - slug: queues-prefetch-unlimited
+    kind: graph
+    level: warmup
+    prompt: "Three workers are running, but only one of them does any work. Why?"
+    evidence:
+      - "$ rabbitmqctl list_channels name prefetch_count messages_unacknowledged"
+      - "10.0.3.11:40312 -> 10.0.3.2:5672 (1)   0   48211"
+      - "10.0.3.12:51877 -> 10.0.3.2:5672 (1)   0   0"
+      - "10.0.3.13:39020 -> 10.0.3.2:5672 (1)   0   0"
+      - "queue thumbnails: ready 0, unacked 48211"
+    options:
+      - { key: a, text: "Only the first worker can reach the broker; the other two never connect" }
+      - { key: b, text: "No prefetch limit, so one worker took the whole backlog at once" }
+      - { key: c, text: "Workers 2 and 3 are stuck on a bad message they can't finish" }
+      - { key: d, text: "The queue is empty, so the other two workers have nothing left to do" }
+    answer: b
+    explanation: >-
+      A prefetch_count of 0 means no limit, so the broker pushed the whole backlog to the first
+      worker that connected. All three are connected, and ready 0 doesn't mean the work is done:
+      48,211 messages sit unacked on one worker while the others hold none. Set a small prefetch
+      per worker (basic.qos).
+
+  - slug: queues-worker-crash-loop
+    kind: log
+    level: warmup
+    prompt: "The email queue keeps growing. Why aren't the workers taking anything?"
+    evidence:
+      - "$ kubectl get pods -l app=email-worker"
+      - "NAME                     READY  STATUS            RESTARTS  AGE"
+      - "email-worker-6f9c-2xkqp  0/1    CrashLoopBackOff  14        48m"
+      - "email-worker-6f9c-9pztl  0/1    CrashLoopBackOff  14        48m"
+      - "$ kubectl logs email-worker-6f9c-2xkqp --previous"
+      - "INFO  connecting to redis://queue-redis:6379/0"
+      - "redis.exceptions.AuthenticationError: invalid username-password pair"
+      - "  or user is disabled."
+    options:
+      - { key: a, text: "The workers are too slow for today's traffic and fall further behind" }
+      - { key: b, text: "A bad message crashes each worker as soon as it picks it up" }
+      - { key: c, text: "The workers can't log in to Redis, so they crash on start" }
+      - { key: d, text: "The pods run out of memory and get restarted by Kubernetes" }
+    answer: c
+    explanation: >-
+      Every pod is in CrashLoopBackOff and the last run died on a Redis login error while
+      connecting, before it took a single message, so it isn't a bad message or memory. Fix the
+      password the workers use (often a rotated secret) and they will drain the queue.
+
+  - slug: queues-memory-alarm
+    kind: log
+    level: warmup
+    prompt: "Checkout requests hang at the step that publishes the order. What is the broker doing?"
+    evidence:
+      - "$ rabbitmqctl list_queues name messages consumers"
+      - "orders.created  6120448  0"
+      - "[warning] memory resource limit alarm set on node 'rabbit@mq-1'."
+      - "*** Publishers will be blocked until this alarm clears ***"
+    options:
+      - { key: a, text: "It hit its memory limit and blocks publishers until the alarm clears" }
+      - { key: b, text: "It is down, so every publish waits until the connection times out" }
+      - { key: c, text: "The queue is full, so it drops new orders and the API retries them" }
+    answer: a
+    explanation: >-
+      Six million messages piled up with no consumer, the broker reached its memory limit and now
+      blocks publishing connections, so the API waits. It isn't down and drops nothing: it is
+      pushing back. Get consumers running to drain the queue, and give publishes a timeout.
+
+  - slug: queues-more-consumers-than-partitions
+    kind: graph
+    level: warmup
+    prompt: "We went from 3 to 6 billing consumers, but throughput didn't move. Why?"
+    evidence:
+      - "$ kafka-consumer-groups.sh --describe --group billing --members"
+      - "CONSUMER-ID            HOST        #PARTITIONS"
+      - "billing-1-3f9a2c0e     /10.0.1.4   1"
+      - "billing-2-77c1d94b     /10.0.1.5   1"
+      - "billing-3-a0de5f13     /10.0.1.6   1"
+      - "billing-4-c4128e7a     /10.0.1.7   0"
+      - "billing-5-0b9e33d1     /10.0.1.8   0"
+      - "billing-6-5d27a6f0     /10.0.1.9   0"
+    options:
+      - { key: a, text: "The new consumers are still starting up and haven't joined the group" }
+      - { key: b, text: "The new consumers joined a different group, so they read nothing" }
+      - { key: c, text: "The group is still rebalancing, so no one reads until it settles" }
+      - { key: d, text: "Each partition goes to one consumer, and there are only 3" }
+    answer: d
+    explanation: >-
+      In a consumer group each partition is read by exactly one consumer. All six joined billing
+      and the first three hold a partition each, but with 3 partitions the rest get none and sit
+      idle. Add partitions (mind key ordering) or make each consumer faster.
+
+  - slug: queues-dedupe-ttl-too-short
+    kind: config
+    level: core
+    prompt: "After a worker crash, some parcels got two shipping labels. Why didn't the dedupe check stop it?"
+    evidence:
+      - "# label-worker env"
+      - "DEDUPE_KEY=sqs_message_id"
+      - "DEDUPE_TTL_SECONDS=60"
+      - "# SQS queue: labels"
+      - "VisibilityTimeout: 900"
+    options:
+      - { key: a, text: "The dedupe key expires long before the message can come back" }
+      - { key: b, text: "SQS gives a redelivered message a new message ID, so the key differs" }
+      - { key: c, text: "The visibility timeout is too short, so jobs come back while running" }
+      - { key: d, text: "Standard queues can't be deduped by the worker; only FIFO ones can" }
+    answer: a
+    explanation: >-
+      A message held by a crashed worker comes back only after the 900 s visibility timeout, but
+      its dedupe key was gone after 60 s, so the next worker treats it as new. The message ID stays
+      the same on redelivery; only the receipt handle changes. Keep dedupe records longer than any
+      redelivery window.
+
+  - slug: queues-out-of-order-updates
+    kind: log
+    level: core
+    prompt: "Order 771 has shipped, but the database still says paid. What happened?"
+    evidence:
+      - "w-1 12:01:07.102 recv order=771 seq=2 status=paid"
+      - "w-2 12:01:07.118 recv order=771 seq=3 status=shipped"
+      - "w-2 12:01:07.164 UPDATE orders SET status='shipped' WHERE id=771"
+      - "w-1 12:01:07.390 UPDATE orders SET status='paid' WHERE id=771"
+    options:
+      - { key: a, text: "The shipped event never got applied because the queue dropped it" }
+      - { key: b, text: "The producer sent paid after shipped, so the queue kept that order" }
+      - { key: c, text: "Two workers took the events at once, and the older one finished last" }
+      - { key: d, text: "A lagging read replica still shows the old status after the write" }
+    answer: c
+    explanation: >-
+      The events arrived in order (seq 2, then 3), but two workers took them in parallel and the
+      slower one wrote the older status last, after shipped was applied. Send all events for one
+      order to one consumer, or only apply an update whose seq is newer than the stored one.
+
+  - slug: queues-publish-before-commit
+    kind: diff
+    level: core
+    prompt: "Since this change, workers log 'order not found' for some events. Why?"
+    evidence:
+      - " with db.transaction():"
+      - "     order = orders.insert(cart)"
+      - "-    outbox.insert('order.created', order.id)"
+      - "+    broker.publish('order.created', order.id)"
+      - "     payments.reserve(order)  # raises CardDeclined"
+    options:
+      - { key: a, text: "The worker reads a replica that lags behind, so new orders look missing" }
+      - { key: b, text: "The event goes out before commit, even when the order rolls back" }
+      - { key: c, text: "broker.publish drops the order id, so workers look up an empty key" }
+    answer: b
+    explanation: >-
+      The publish now happens inside the transaction. When a card is declined the order rolls
+      back but the event is already out, and even on success a fast worker can look before the
+      commit. The only change is the publish, not the reads. Write the event to the outbox again
+      and let a relay send it after commit.
+
+  - slug: queues-poison-kills-workers
+    kind: log
+    level: core
+    prompt: "Workers keep dying one after another. What is killing them?"
+    evidence:
+      - "worker-2  recv job=export tenant=44 redelivered=True"
+      - "worker-2  OOMKilled (exit code 137)"
+      - "worker-3  recv job=export tenant=44 redelivered=True"
+      - "worker-3  OOMKilled (exit code 137)"
+      - "worker-1  recv job=export tenant=44 redelivered=True"
+      - "worker-1  OOMKilled (exit code 137)"
+    options:
+      - { key: a, text: "A slow memory leak builds up over hours until each pod hits its limit" }
+      - { key: b, text: "The broker sends each worker too many messages at once to hold" }
+      - { key: c, text: "Someone lowered the pods' memory limit, so normal jobs no longer fit" }
+      - { key: d, text: "One huge export kills each worker that picks it up, then moves on" }
+    answer: d
+    explanation: >-
+      Each worker dies right after taking the same export for tenant 44, and since it never acks,
+      the broker hands it to the next one. It isn't a leak or a new limit: every death follows
+      that one message. Set a delivery limit (a quorum queue's delivery-limit) so it is
+      dead-lettered, then make the export stream its data.
+
+  - slug: queues-stacked-retries
+    kind: diff
+    level: core
+    prompt: "During a geocoder outage, the worker now calls it 25 times per address. Why?"
+    evidence:
+      - " @dramatiq.actor(max_retries=4)"
+      - "+@retry(stop=stop_after_attempt(5), wait=wait_fixed(1))"
+      - " def geocode(address_id):"
+      - "     addr = Address.get(address_id)"
+      - "     return geocoder.lookup(addr.text)"
+    options:
+      - { key: a, text: "Two retry layers multiply: 5 tries in each of 5 deliveries" }
+      - { key: b, text: "wait_fixed(1) makes dramatiq retry every second, 25 times in all" }
+      - { key: c, text: "tenacity turns off max_retries, so dramatiq retries without a cap" }
+    answer: a
+    explanation: >-
+      Dramatiq already runs a failed message up to 5 times (4 retries), and now each run also
+      tries 5 times, so one address makes 25 calls to a geocoder that is already down. The two
+      layers don't replace each other; they multiply. Retry in one layer only, with growing delays.
+
+  - slug: queues-cronjob-overlap
+    kind: config
+    level: core
+    prompt: "Since the invoice run got slower, some customers get two invoices. Why?"
+    evidence:
+      - "apiVersion: batch/v1"
+      - "kind: CronJob"
+      - "metadata: { name: invoice-run }"
+      - "spec:"
+      - '  schedule: "*/10 * * * *"'
+      - "  concurrencyPolicy: Allow"
+      - "# last runs (all succeeded): 14m02s, 13m40s, 15m11s"
+    options:
+      - { key: a, text: "The schedule is in UTC, so runs land at the wrong hour for customers" }
+      - { key: b, text: "A new run starts every 10 minutes while the last one still runs" }
+      - { key: c, text: "Failed runs are retried by the Job, so they send everything again" }
+    answer: b
+    explanation: >-
+      Runs take about 14 minutes but start every 10, and concurrencyPolicy Allow lets two run at
+      once, so both pick up the same unpaid invoices. Nothing failed, so it isn't a retry. Set
+      concurrencyPolicy to Forbid, and have each run claim its invoices so overlap can't double-send.
+
+  - slug: queues-visibility-timeout-dlq
+    kind: config
+    level: hard
+    prompt: "Transcodes finish without errors, yet the dead-letter queue keeps filling. Why?"
+    evidence:
+      - "# SQS queue: transcode"
+      - "VisibilityTimeout: 120"
+      - "RedrivePolicy:"
+      - "  maxReceiveCount: 3"
+      - "  deadLetterTargetArn: arn:aws:sqs:eu-west-1:123456789012:transcode-dlq"
+      - "# worker log"
+      - "job 51c done in 384 s, no errors"
+    options:
+      - { key: a, text: "The worker fails quietly after each job, so SQS keeps retrying it" }
+      - { key: b, text: "SQS moves each finished job to the dead-letter queue as a record" }
+      - { key: c, text: "Jobs outlast the 120 s visibility timeout, so SQS hands them out again" }
+      - { key: d, text: "The redrive policy points at the wrong queue, so other jobs land here" }
+    answer: c
+    explanation: >-
+      A job runs about 384 s but stays hidden only 120 s, so SQS hands it out again while it's
+      still running. Once its receive count passes 3 it moves to the dead-letter queue, even
+      though it succeeds. It isn't failing: the log shows no errors. Set the visibility timeout
+      above the longest job, or extend it while working.
+
+  - slug: queues-producer-retry-duplicates
+    kind: log
+    level: hard
+    prompt: "Some order events are handled twice. Where do the duplicates come from?"
+    evidence:
+      - "  enable.idempotence = false"
+      - "[Producer clientId=orders-api] Got error produce response with"
+      - "  correlation id 88213 on topic-partition orders-4, retrying"
+      - "  (2147483646 attempts left). Error: REQUEST_TIMED_OUT"
+      - "consumer: orders-4 offset 120331 event_id=ev_88f1 handled"
+      - "consumer: orders-4 offset 120332 event_id=ev_88f1 handled"
+    options:
+      - { key: a, text: "The producer retried a timed-out write that had already landed" }
+      - { key: b, text: "The consumer commits offsets late and re-reads after a restart" }
+      - { key: c, text: "Two consumer groups read the same topic and each handle the event" }
+      - { key: d, text: "Each replica of the partition delivers the event to the consumer" }
+    answer: a
+    explanation: >-
+      The same event sits at two offsets, so it was written twice: the producer timed out waiting
+      for the ack and retried, but the first write had landed. A consumer re-read would repeat the
+      same offset, not a new one. Turn on enable.idempotence, and dedupe on event_id in the
+      consumer anyway.
+
+  - slug: queues-downstream-rate-limit
+    kind: graph
+    level: hard
+    prompt: "We doubled the email workers twice, but the backlog keeps growing. Why?"
+    evidence:
+      - "time   workers  calls/s  sent/s  429s/s  queue depth"
+      - "10:00  10       98       98      0       12,400"
+      - "11:00  20       137      96      41      14,100"
+      - "12:00  40       267      81      186     61,800"
+      - "email-api: 429 Too Many Requests, Retry-After: 1"
+      - "  X-RateLimit-Limit: 100 requests per second"
+    options:
+      - { key: a, text: "40 workers still aren't enough, so the queue needs more of them" }
+      - { key: b, text: "The broker can't feed 40 workers fast enough, so they sit idle" }
+      - { key: c, text: "The email API is down, so every send fails and goes back on the queue" }
+      - { key: d, text: "The provider caps calls at 100/s, so extra workers only collect 429s" }
+    answer: d
+    explanation: >-
+      The email provider allows 100 calls a second. More workers make more calls, the extra ones
+      come back 429 and are retried, and the rejected calls still use up the limit, so real sends
+      fall from 98 to 81. The API is up and workers are busy. Match concurrency to the limit (a
+      token bucket) and wait for Retry-After.
+
+  - slug: queues-scheduler-on-every-replica
+    kind: config
+    level: hard
+    prompt: "Every user got today's digest email three times. Why?"
+    evidence:
+      - "# deploy/worker.yaml"
+      - "replicas: 3"
+      - "env:"
+      - '  RUN_SCHEDULER: "true"   # APScheduler, digest at 08:00'
+      - "# logs at 08:00"
+      - "worker-0  digest done in 41 s, 12,880 emails queued"
+      - "worker-1  digest done in 39 s, 12,880 emails queued"
+      - "worker-2  digest done in 40 s, 12,880 emails queued"
+    options:
+      - { key: a, text: "Digest runs overlap because the job runs slower than its schedule" }
+      - { key: b, text: "Each replica runs its own scheduler, so the job runs three times" }
+      - { key: c, text: "The email queue delivered each message three times to the senders" }
+      - { key: d, text: "The digest query joins a table that returns each user three times" }
+    answer: b
+    explanation: >-
+      Each of the 3 replicas starts its own in-process scheduler, and the logs show three separate
+      runs, each queueing every email once. It isn't overlap: a run takes 40 s, once a day. Run
+      the scheduler in one place (one process or a CronJob), or take a database lock so only one
+      replica runs the job.

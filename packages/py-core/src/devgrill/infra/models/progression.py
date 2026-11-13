@@ -38,7 +38,7 @@ from devgrill.infra.models._types import (
 
 
 class SkillRating(Base):
-    """Glicko-2 per user and track. Quick Fire uses its own pseudo-track."""
+    """Glicko-2 per user and track. Quick Fire has its own table (QuickfireRating, ADR 026)."""
 
     __tablename__ = "skill_ratings"
 

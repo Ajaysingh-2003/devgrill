@@ -1,152 +1,140 @@
 "use client";
 
 import {
-  answerCard,
-  type QuickfireAnswerIn,
+  answerInRun,
+  getRun,
   type QuickfireAnswerOut,
-  type QuickfireCardOut,
+  type QuickfireRunOut,
+  type QuickfireServedOut,
 } from "@devgrill/api-client";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QuickFireCard } from "@/components/quickfire-card";
+import { QuickFireResults } from "@/components/quickfire/results";
+import { Scoreboard } from "@/components/quickfire/scoreboard";
 import { ProblemError, browserApi, call } from "@/lib/browser-api";
 
-const RUN_SECONDS = 180;
-const STRIKES = 3;
+/** How long after the clock hits zero to ask for the results (the server's grace is 3 s). */
+const SETTLE_MS = 3500;
 
-/** A Quick Fire run: three minutes, three strikes, as many cards as you can read. */
-export function QuickFireRun({ cards }: { cards: QuickfireCardOut[] }) {
-  const router = useRouter();
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
+/**
+ * A Quick Fire run (ADR 026). The server owns the clock, the deck and the score; this shows the
+ * card in play, sends each answer, and reveals why before moving on. The countdown runs from
+ * the server's deadline, corrected for the difference between the two clocks.
+ */
+export function QuickFireRun({ initial, signedIn }: { initial: QuickfireRunOut; signedIn: boolean }) {
+  const [run, setRun] = useState(initial);
+  // The card on screen: kept after answering (to show why) until "Next card".
+  const [shown, setShown] = useState<QuickfireServedOut | null>(initial.current);
+  const [after, setAfter] = useState<QuickfireRunOut | null>(null);
   const [result, setResult] = useState<QuickfireAnswerOut | null>(null);
+  const [earned, setEarned] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [right, setRight] = useState(0);
-  const [strikes, setStrikes] = useState(0);
-  const [startedAt] = useState(() => Date.now());
-  const [now, setNow] = useState(startedAt);
+  const offset = useRef(Date.parse(initial.server_now) - Date.now());
+  const [now, setNow] = useState(() => Date.now() + offset.current);
 
-  const left = Math.max(0, RUN_SECONDS - Math.floor((now - startedAt) / 1000));
-  const card = cards[index];
-  const over = strikes >= STRIKES || left === 0 || !card;
+  const left = (Date.parse(run.ends_at) - now) / 1000;
+  const timeUp = !run.finished && left <= 0;
 
   useEffect(() => {
-    if (over) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    if (run.finished) return;
+    const id = window.setInterval(() => setNow(Date.now() + offset.current), 250);
     return () => window.clearInterval(id);
-  }, [over]);
+  }, [run.finished]);
+
+  // Out of time: wait out the server's grace, then fetch the results.
+  useEffect(() => {
+    if (!timeUp) return;
+    const id = window.setTimeout(() => void refresh(), SETTLE_MS);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp]);
+
+  async function refresh() {
+    try {
+      const fresh = await call(getRun({ client: browserApi(), path: { run_id: run.id } }));
+      setRun(fresh);
+      setShown(fresh.current);
+      setAfter(null);
+      setResult(null);
+    } catch {
+      setError("Couldn't load the results. Reload the page.");
+    }
+  }
 
   async function pick(key: string) {
-    if (!card || result || busy) return;
+    if (!shown || result || busy || timeUp) return;
     setPicked(key);
     setBusy(true);
     setError("");
     try {
       const out = await call(
-        answerCard({
+        answerInRun({
           client: browserApi(),
-          path: { card_id: card.id },
-          body: { choice: key as QuickfireAnswerIn["choice"] },
+          path: { run_id: run.id },
+          body: { position: shown.position, choice: key as "a" | "b" | "c" | "d" },
         }),
       );
-      setResult(out);
-      if (out.correct) setRight((n) => n + 1);
-      else setStrikes((n) => n + 1);
+      setResult(out.result);
+      setEarned(out.earned);
+      setAfter(out.run);
     } catch (err) {
       setPicked(null);
-      setError(err instanceof ProblemError ? err.message : "Couldn't check that answer. Try again.");
+      if (err instanceof ProblemError && err.code === "run_over") return void refresh();
+      setError(err instanceof ProblemError ? err.message : "Couldn't send that answer. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   function next() {
-    setIndex((i) => i + 1);
-    setPicked(null);
+    if (!after) return;
+    setRun(after);
+    setShown(after.current);
+    setAfter(null);
     setResult(null);
+    setPicked(null);
   }
 
-  // Keys 1-4 pick, Enter moves on (instant: keyboard actions never animate).
+  // Keys 1-4 answer, Enter moves on (instant: keyboard actions never animate).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey || over) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || run.finished) return;
       const n = Number(event.key);
-      if (card && !result && n >= 1 && n <= card.options.length) void pick(card.options[n - 1]!.key);
-      else if (result && event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) next();
+      if (shown && !result && n >= 1 && n <= shown.card.options.length) {
+        void pick(shown.card.options[n - 1]!.key);
+      } else if (result && event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+        next();
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const answered = index + (result ? 1 : 0);
-  const minutes = Math.floor(left / 60);
-  const seconds = String(left % 60).padStart(2, "0");
+  if (run.finished && run.summary) {
+    return <QuickFireResults run={run} summary={run.summary} signedIn={signedIn} />;
+  }
 
+  const live = after ?? run;
+  const lastCard = after?.finished === true;
   return (
-    <div className="flex flex-1 flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <p className="flex-1 text-caption text-fg-muted">
-          {answered} answered, {right} right
+    <div className="flex flex-1 flex-col gap-4">
+      <Scoreboard
+        secondsLeft={Math.max(0, left)}
+        totalSeconds={run.length === "5m" ? 300 : 180}
+        strikesLeft={live.strikes_left}
+        points={live.points}
+        streak={live.streak}
+      />
+      {timeUp ? (
+        <p role="status" className="font-display text-heading-lg font-extrabold text-fg">
+          Time&apos;s up. Adding up your score…
         </p>
-        <p className="flex gap-1">
-          <span className="sr-only">{`${STRIKES - strikes} strikes left`}</span>
-          {Array.from({ length: STRIKES }, (_, i) => (
-            <span
-              key={i}
-              aria-hidden="true"
-              className={
-                i < strikes
-                  ? "size-2.5 rounded-full bg-danger-solid"
-                  : "size-2.5 rounded-full border border-border-strong"
-              }
-            />
-          ))}
-        </p>
-        <p className="rounded-sm bg-raised px-2 py-1 font-mono text-mono font-semibold text-fg tabular-nums">
-          <span className="sr-only">Time left </span>
-          <span role="timer" aria-live="off">
-            {minutes}:{seconds}
-          </span>
-        </p>
-      </div>
-
-      {over && !result ? (
-        <section
-          aria-labelledby="qf-end"
-          className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5"
-        >
-          <h1 id="qf-end" className="font-display text-heading-lg font-extrabold tracking-tight text-fg">
-            {right} right out of {answered}
-          </h1>
-          <p className="text-body text-fg-muted">
-            {strikes >= STRIKES
-              ? "Three strikes. Every wrong answer came with the reason: that's the practice."
-              : left === 0
-                ? "Time's up."
-                : "You've seen every card in this deck."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="inline-flex h-11 items-center rounded-sm bg-brand px-5 text-body font-semibold text-on-brand hover:bg-brand-hover"
-            >
-              Play again
-            </button>
-            <Link
-              href="/drills"
-              className="inline-flex h-11 items-center rounded-sm px-4 text-body font-medium text-fg hover:bg-raised"
-            >
-              Back to drills
-            </Link>
-          </div>
-        </section>
-      ) : card ? (
+      ) : shown ? (
         <>
           <QuickFireCard
-            card={card}
+            card={shown.card}
             picked={picked}
             result={result}
             busy={busy}
@@ -158,14 +146,21 @@ export function QuickFireRun({ cards }: { cards: QuickfireCardOut[] }) {
             </p>
           ) : null}
           {result ? (
-            <button
-              type="button"
-              onClick={next}
-              aria-keyshortcuts="Enter"
-              className="inline-flex h-11 items-center justify-center rounded-sm bg-brand px-5 text-body font-semibold text-on-brand hover:bg-brand-hover"
-            >
-              {strikes >= STRIKES || left === 0 ? "See your result" : "Next card"}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={next}
+                aria-keyshortcuts="Enter"
+                className="inline-flex h-12 flex-1 items-center justify-center rounded-sm bg-brand px-5 text-body font-semibold text-on-brand hover:bg-brand-hover"
+              >
+                {lastCard ? "See your result" : "Next card"}
+              </button>
+              {earned > 0 ? (
+                <span className="font-display text-heading-md font-extrabold text-fg tabular-nums">
+                  +{earned}
+                </span>
+              ) : null}
+            </div>
           ) : null}
         </>
       ) : null}

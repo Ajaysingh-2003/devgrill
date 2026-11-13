@@ -6,6 +6,17 @@ export type Release = { date: string; title: string; changes: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-11-14",
+    title: "Quick Fire, finished",
+    changes: [
+      "Quick Fire runs last 3 or 5 minutes, on every track or one. Quick right answers, and right answers in a row, score more. Three wrong and the run ends.",
+      "154 cards, 22 per track, and the next card follows how you're doing.",
+      "Quick Fire has its own rating and best scores, and they show on your profile.",
+      "At the end: every card you missed, with the reason. And a card to share your score, never the questions.",
+      "Play without an account. Sign in to keep your rating, bests and streak.",
+    ],
+  },
+  {
     date: "2026-11-13",
     title: "Plans",
     changes: [

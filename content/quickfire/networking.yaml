@@ -9,14 +9,14 @@ cards:
       - "  getaddrinfo ENOTFOUND paymnets.internal"
       - "config: PAYMENTS_HOST=paymnets.internal"
     options:
-      - { key: a, text: "The payments service is down" }
-      - { key: b, text: "The host name is misspelled, so DNS can't find it" }
-      - { key: c, text: "The TLS certificate expired" }
+      - { key: a, text: "The payments service is down, so nothing answers on that host" }
+      - { key: b, text: "The host name is misspelled, so DNS has no record for it" }
+      - { key: c, text: "The TLS certificate expired, so the handshake with payments fails" }
     answer: b
     explanation: >-
       ENOTFOUND means DNS has no record for the name, and the config says "paymnets", a typo. A
-      down service would refuse or time out instead. Fix the name, and validate config before it
-      ships.
+      down service would refuse or time out instead, and a TLS error only comes after DNS works.
+      Fix the name, and validate config before it ships.
 
   - slug: networking-tls-expired
     kind: log
@@ -27,9 +27,9 @@ cards:
       - "  certificate has expired (_ssl.c:1006)"
       - "notAfter=Oct 26 23:59:59 2026 GMT"
     options:
-      - { key: a, text: "The partner's certificate expired at midnight" }
-      - { key: b, text: "Our CA bundle is missing" }
-      - { key: c, text: "The partner blocked our IP" }
+      - { key: a, text: "The partner's certificate reached its end date at midnight" }
+      - { key: b, text: "Our CA bundle is missing, so no certificate can be checked" }
+      - { key: c, text: "The partner blocked our IP, so the TLS handshake is rejected" }
     answer: a
     explanation: >-
       The error says the certificate has expired, and its end date is midnight. A missing CA
@@ -47,15 +47,15 @@ cards:
       - ' def health(): return {"ok": True}'
       - "targets healthy: 0 of 6"
     options:
-      - { key: a, text: "The app crashes on start" }
-      - { key: b, text: "The load balancer is overloaded" }
-      - { key: c, text: "The health check path no longer exists, so every target is marked down" }
-      - { key: d, text: "DNS points at the old servers" }
+      - { key: a, text: "The health handler now returns a body the check can't parse" }
+      - { key: b, text: "The load balancer is overloaded, so its health checks time out" }
+      - { key: c, text: "The check still asks for /healthz, which now returns 404 on every host" }
+      - { key: d, text: "DNS still points at the old servers, which were shut down" }
     answer: c
     explanation: >-
       The deploy renamed /healthz to /health, but the load balancer still checks /healthz, gets
-      404 and marks all six targets unhealthy, so it has nowhere to send traffic. Keep the old
-      path or change the check in the same release.
+      404 and marks all six targets unhealthy, so it has nowhere to send traffic. The handler's
+      body didn't change. Keep the old path or change the check in the same release.
 
   - slug: networking-timeout-too-long
     kind: config
@@ -69,15 +69,16 @@ cards:
       - "  retries: 2"
       - "checkout request budget: 3s"
     options:
-      - { key: a, text: "The search URL uses plain HTTP" }
-      - { key: b, text: "Two retries is too many" }
-      - { key: c, text: "Search is called on every request" }
-      - { key: d, text: "The 60 s timeout is far longer than checkout's 3 s budget" }
+      - { key: a, text: "The plain-HTTP URL, since unencrypted calls take longer to set up" }
+      - { key: b, text: "The 3 s budget, which is too tight to allow any call to search" }
+      - { key: c, text: "Calling search on every request instead of caching its results" }
+      - { key: d, text: "timeout: 60s, so checkout waits far past its 3 s budget" }
     answer: d
     explanation: >-
       Checkout has 3 s to answer, but it waits up to 60 s for search, three times over with
-      retries, so a slow search holds checkout's threads for minutes. Set the timeout inside the
-      caller's budget and show results without search if it is late.
+      retries, so a slow search holds checkout's threads for minutes. Plain HTTP is quicker to set
+      up than HTTPS, not slower. Set the timeout inside the caller's budget and show results
+      without search if it is late.
 
   - slug: networking-connection-reset-idle
     kind: log
@@ -89,14 +90,15 @@ cards:
       - "load balancer idle timeout: 60 s"
       - "client keep-alive idle timeout: 300 s"
     options:
-      - { key: a, text: "orders-api crashes when idle" }
+      - { key: a, text: "orders-api restarts at night, so the first call hits a dead process" }
       - { key: b, text: "The client reuses a connection the load balancer already closed" }
-      - { key: c, text: "Night-time DNS changes" }
+      - { key: c, text: "DNS changes at night, so the first call goes to an old address" }
     answer: b
     explanation: >-
       The load balancer drops idle connections after 60 s, but the client keeps them for 300 s
-      and reuses a dead one, which gets reset. Keep the client's idle timeout shorter than the
-      load balancer's.
+      and reuses a dead one, which gets reset. A dead process would refuse the connection, and
+      the retry in the same second works. Keep the client's idle timeout shorter than the load
+      balancer's.
 
   - slug: networking-circuit-breaker-open
     kind: log
@@ -107,9 +109,9 @@ cards:
       - "INFO recs-api call skipped (breaker open), showing none"
       - "INFO breaker recs-api: HALF_OPEN, trial call failed"
     options:
-      - { key: a, text: "recs-api is failing, so calls to it are skipped for now" }
-      - { key: b, text: "Recommendations were turned off by a flag" }
-      - { key: c, text: "Product pages are served from an old cache" }
+      - { key: a, text: "recs-api is failing, so the breaker skips calls to it for now" }
+      - { key: b, text: "A feature flag turned recommendations off on product pages" }
+      - { key: c, text: "Pages come from an old cache that was saved without recommendations" }
     answer: a
     explanation: >-
       The circuit breaker opened after half the calls failed, so pages skip recommendations
@@ -127,15 +129,16 @@ cards:
       - "tcpdump: 1514-byte segments resent, never acked"
       - "ICMP frag-needed: blocked by firewall"
     options:
-      - { key: a, text: "The export endpoint has a bug" }
-      - { key: b, text: "The VPN limits bandwidth" }
-      - { key: c, text: "Full-size packets are dropped and the warning is blocked" }
-      - { key: d, text: "The server runs out of memory on big responses" }
+      - { key: a, text: "The export endpoint has a bug that hangs on large result sets" }
+      - { key: b, text: "The VPN limits bandwidth, so large responses take minutes to arrive" }
+      - { key: c, text: "Full-size packets are dropped, and the ICMP that says so is blocked" }
+      - { key: d, text: "The server runs out of memory building big responses" }
     answer: c
     explanation: >-
       Small responses get through, but full-size 1,514-byte packets are resent forever: the VPN
-      path has a smaller packet size and the ICMP message that would say so is blocked. Allow
-      that ICMP or lower the MTU or MSS on the tunnel.
+      path has a smaller packet size and the ICMP message that would say so is blocked. A slow
+      link or a slow app would still get packets acked. Allow that ICMP or lower the MTU or MSS
+      on the tunnel.
 
   - slug: networking-port-exhaustion
     kind: graph
@@ -146,11 +149,329 @@ cards:
       - "ip_local_port_range: 32768-60999 (28,232 ports)"
       - "client: new connection per query, closed after"
     options:
-      - { key: a, text: "The database is refusing connections" }
-      - { key: b, text: "Short-lived connections used up the local ports" }
-      - { key: c, text: "The firewall blocks port 5432" }
+      - { key: a, text: "The database refuses connections once it hits max_connections" }
+      - { key: b, text: "Short-lived connections in TIME_WAIT used up the local ports" }
+      - { key: c, text: "The firewall blocks port 5432, so new connects are rejected" }
     answer: b
     explanation: >-
       Opening and closing a connection per query leaves each one in TIME_WAIT for a while, and
-      28 thousand of them have used up almost every local port. Reuse connections with a pool
-      instead of opening a new one each time.
+      28 thousand of them have used up almost every local port. The error comes from our own
+      kernel before any packet leaves. Reuse connections with a pool instead of opening a new one
+      each time.
+
+  - slug: networking-connect-timeout
+    kind: log
+    level: warmup
+    prompt: "Calls to ledger time out, but ledger's own graphs look fine. What does the error tell you?"
+    evidence:
+      - "requests.exceptions.ConnectTimeout: HTTPConnectionPool("
+      - "  host='ledger.internal', port=8000): Max retries exceeded"
+      - "  with url: /entries (Caused by ConnectTimeoutError(...,"
+      - "  'Connection to ledger.internal timed out. (connect timeout=2)'))"
+      - "ledger: p99 45 ms, errors 0%, requests down 90%"
+    options:
+      - { key: a, text: "ledger is slow to answer, so the read timeout should be raised" }
+      - { key: b, text: "No TCP connection to ledger opens, so ledger never gets the call" }
+      - { key: c, text: "ledger returns errors that the client reports as timeouts" }
+    answer: b
+    explanation: >-
+      A connect timeout means the TCP connection never opened, so ledger never saw the request,
+      which is why its graphs look fine and its traffic fell. A slow ledger would raise
+      ReadTimeout instead. Check the path to it: firewall rules, routes and the address.
+
+  - slug: networking-missing-timeout
+    kind: diff
+    level: warmup
+    prompt: "Since this refactor, the API stops answering whenever rates-api is slow. Why?"
+    evidence:
+      - " def get_fx_rate(currency):"
+      - '-    r = requests.get(f"{RATES}/fx/{currency}", timeout=(1, 3))'
+      - '+    r = requests.get(f"{RATES}/fx/{currency}")'
+      - '     return r.json()["rate"]'
+      - "workers busy: 16 of 16, oldest request: 14 min"
+    options:
+      - { key: a, text: "rates-api now returns errors that make workers retry forever" }
+      - { key: b, text: "16 workers is too few for the traffic the API now gets" }
+      - { key: c, text: "The timeout was removed, so a slow call can wait forever" }
+      - { key: d, text: "The new f-string builds a URL that rates-api never answers" }
+    answer: c
+    explanation: >-
+      requests has no default timeout, so with it removed every call to a slow rates-api waits
+      as long as it takes, and all 16 workers end up stuck; one has waited 14 minutes. The URL is
+      the same on both lines, and more workers would fill up too. Put the timeout back.
+
+  - slug: networking-tls-hostname-mismatch
+    kind: log
+    level: hard
+    prompt: "After a certificate swap, our client rejects payments-api, but openssl says the certificate is fine. Who is right?"
+    evidence:
+      - "$ openssl s_client -connect payments.internal:443 -CAfile ca.pem"
+      - "subject=CN=payments-v2.internal"
+      - "issuer=CN=Internal CA R2"
+      - "Verify return code: 0 (ok)"
+      - "python: ssl.SSLCertVerificationError: certificate verify"
+      - "  failed: Hostname mismatch, certificate is not valid for"
+      - "  'payments.internal'. (_ssl.c:1006)"
+    options:
+      - { key: a, text: "openssl: the certificate is fine, and Python's CA bundle is out of date" }
+      - { key: b, text: "Neither: the certificate expired, which openssl doesn't check here" }
+      - { key: c, text: "The client: the certificate names payments-v2, not payments.internal" }
+      - { key: d, text: "openssl: Python offers an old TLS version the server won't accept" }
+    answer: c
+    explanation: >-
+      s_client checks the chain, not the name, unless you pass -verify_hostname, so 0 (ok) only
+      says the issuer is trusted and the dates are valid. The certificate is for
+      payments-v2.internal, not the name we call. A stale CA bundle would fail with "unable to
+      get local issuer certificate". Reissue it with payments.internal in its names.
+
+  - slug: networking-lb-keepalive-502
+    kind: config
+    level: core
+    prompt: "The load balancer returns a few 502s an hour, and the app logs no error for them. Which setting is the cause?"
+    evidence:
+      - "# gunicorn.conf.py"
+      - 'worker_class = "gthread"'
+      - "workers = 4"
+      - "threads = 8"
+      - "timeout = 30"
+      - "keepalive = 2"
+      - "# load balancer: idle_timeout 60s"
+      - "502s: 0.2% of requests; app 5xx: 0, no errors logged"
+    options:
+      - { key: a, text: "keepalive = 2: the app closes idle connections the balancer reuses" }
+      - { key: b, text: "4 workers x 8 threads: too few, so some connections are refused" }
+      - { key: c, text: "timeout = 30: the worker is killed when a request runs past 30 s" }
+      - { key: d, text: "idle_timeout 60s: the balancer should keep connections longer" }
+    answer: a
+    explanation: >-
+      The app closes an idle keep-alive connection after 2 s, but the load balancer keeps it for
+      60 s, so now and then it sends a request just as the app closes it, gets a reset and
+      returns a 502 the app never logs. A worker timeout would log WORKER TIMEOUT. Set the app's
+      keep-alive above the balancer's idle timeout, e.g. 75 s.
+
+  - slug: networking-dns-ttl-failover
+    kind: log
+    level: hard
+    prompt: "The database failed over at 02:10. At 02:16 the app still connects to the old primary. Why?"
+    evidence:
+      - "$ dig +noall +answer db-primary.internal"
+      - "db-primary.internal.  1440  IN  A  10.0.1.12"
+      - "$ dig +noall +answer @ns1.internal db-primary.internal"
+      - "db-primary.internal.  3600  IN  A  10.0.2.40"
+      - "02:16:04 ERROR connect to 10.0.1.12:5432 timed out"
+    options:
+      - { key: a, text: "The failover didn't update DNS, so the name still has the old IP" }
+      - { key: b, text: "The connection pool still holds connections to the old primary" }
+      - { key: c, text: "The new primary refuses connections until it finishes recovery" }
+      - { key: d, text: "Our resolver still caches the old answer, with 1,440 s of TTL left" }
+    answer: d
+    explanation: >-
+      The name server already answers 10.0.2.40, but our resolver cached the old record with a
+      one-hour TTL and has 1,440 s left, so new connections still go to the dead primary. The
+      pool isn't it: these are new connects. Keep failover names on a short TTL, around 30 s,
+      and flush the resolver cache now.
+
+  - slug: networking-health-check-lies
+    kind: log
+    level: core
+    prompt: "One in six orders fails, yet the load balancer says all six hosts are healthy. Why?"
+    evidence:
+      - "lb: 6 of 6 targets healthy (GET /healthz 200)"
+      - "web-4: POST /orders 500 in 9 ms, 340/min"
+      - "web-4: psycopg.OperationalError: connection to server at"
+      - '  "10.0.2.9", port 5432 failed: Connection refused'
+      - "web-1..3, 5, 6: POST /orders 201, 0 errors"
+      - 'web-4: @app.get("/healthz") -> return {"ok": True}'
+    options:
+      - { key: a, text: "The database is down, so every host fails some of its orders" }
+      - { key: b, text: "web-4 can't reach the database, and its /healthz checks nothing" }
+      - { key: c, text: "The balancer overloads web-4, so its database pool runs out" }
+    answer: b
+    explanation: >-
+      Only web-4 fails, so the database is fine for the other five, and "connection refused" is
+      not a full pool. web-4's /healthz returns ok without touching anything, so the load
+      balancer keeps sending it a sixth of the orders. Take web-4 out now, and make the check
+      fail when the host's own database connection is broken.
+
+  - slug: networking-drain-timeout-exports
+    kind: log
+    level: hard
+    prompt: "On every deploy, a few report exports fail with 502, while other requests are fine. Why?"
+    evidence:
+      - "lb target group: deregistration_delay 30 s"
+      - "14:01:12 web-3 GET /reports/export?id=8812 started"
+      - "14:02:00 lb: web-3 deregistering, no new requests sent to it"
+      - "14:02:30 lb: web-3 deregistered, 2 in-flight requests closed"
+      - "14:02:30 lb: 502 GET /reports/export?id=8812 after 78 s"
+      - "14:02:31 deploy: web-3 SIGTERM sent; new version up 14:02:44"
+      - "exports: p50 64 s, p99 118 s; other requests: p99 180 ms"
+      - "export 502s: 9 during deploys, 0 at other times"
+    options:
+      - { key: a, text: "The 30 s drain is shorter than exports, so long ones are cut off" }
+      - { key: b, text: "web-3 stops before the balancer stops sending it new requests" }
+      - { key: c, text: "The new version has a bug in the export code that fails midway" }
+      - { key: d, text: "Exports hit the balancer's idle timeout while the report builds" }
+    answer: a
+    explanation: >-
+      The balancer stops new requests to web-3 at once, but waits only 30 s for in-flight ones
+      before closing them. Exports take 64 to 118 s, so one running when the drain starts is cut
+      off on the old version; short requests finish in time. Set the drain delay above the
+      longest request, e.g. 150 s, or move exports to a background job.
+
+  - slug: networking-retry-no-jitter
+    kind: diff
+    level: core
+    prompt: "After a 2 s auth-api blip, its traffic comes back in tall spikes. What does this retry code still lack?"
+    evidence:
+      - " for attempt in range(5):"
+      - "     try:"
+      - "         return client.get(url, timeout=2)"
+      - "     except httpx.TransportError:"
+      - "-        time.sleep(1)"
+      - "+        time.sleep(2 ** attempt)"
+      - "auth-api req/s: 9,800 at +1 s, +3 s, +7 s; ~300 in between"
+    options:
+      - { key: a, text: "More attempts, so clients keep trying until the spikes pass" }
+      - { key: b, text: "Random jitter, so clients stop retrying at the same moment" }
+      - { key: c, text: "Exponential backoff, so each retry waits longer than the last" }
+      - { key: d, text: "A longer timeout per attempt, so slow answers aren't retried" }
+    answer: b
+    explanation: >-
+      Every client failed at the same moment and sleeps exactly 1, 2, then 4 s, so they all
+      retry together: the spikes at +1, +3 and +7 s. The backoff is already exponential; the
+      waits just aren't spread out. Sleep a random time up to 2 ** attempt (full jitter).
+
+  - slug: networking-retry-amplification
+    kind: graph
+    level: core
+    prompt: "inventory slowed down, and now it gets nine times its usual load. Where does the extra load come from?"
+    evidence:
+      - "users -> gateway:         1,000 req/s (steady)"
+      - "gateway -> orders-api:    3,000 req/s  retries: 2"
+      - "orders-api -> inventory:  9,000 req/s  retries: 2"
+      - "inventory: p99 4.1 s, 97% of calls time out"
+    options:
+      - { key: a, text: "Users refresh slow pages, so each one sends several requests" }
+      - { key: b, text: "A bot calls inventory directly and skips the gateway's limits" }
+      - { key: c, text: "Both layers retry twice, so one failed request becomes 9 calls" }
+      - { key: d, text: "A deploy of orders-api doubled its calls to inventory per order" }
+    answer: c
+    explanation: >-
+      Both layers retry twice, three attempts each, so one failing user request becomes 3 x 3 =
+      9 calls to inventory, and that extra load keeps it slow. Users are steady at 1,000 req/s.
+      Retry at one layer only, and cap retries with a budget, such as 10% of requests.
+
+  - slug: networking-worker-timeout-502
+    kind: config
+    level: hard
+    prompt: "Slow reports fail with a 502 after exactly 30 s, though nginx waits 60 s. Why?"
+    evidence:
+      - "# nginx.conf"
+      - "proxy_pass http://127.0.0.1:8000;"
+      - "proxy_read_timeout 60s;"
+      - "# gunicorn.conf.py"
+      - "timeout = 30"
+      - "[CRITICAL] WORKER TIMEOUT (pid:4127)"
+      - "nginx: upstream prematurely closed connection while"
+      - "  reading response header from upstream"
+    options:
+      - { key: a, text: "nginx's read timeout fires early, cutting the response at 30 s" }
+      - { key: b, text: "The report query hits a 30 s database statement timeout" }
+      - { key: c, text: "The browser gives up at 30 s, and nginx logs it as a 502" }
+      - { key: d, text: "gunicorn kills the worker at 30 s, so nginx loses the upstream" }
+    answer: d
+    explanation: >-
+      gunicorn's 30 s worker timeout kills the worker mid-request, so nginx sees the connection
+      drop and returns 502. Had nginx's own timeout fired, it would log "upstream timed out" and
+      return 504; a client that gives up shows as 499. Give the app a deadline under 30 s, or
+      move slow reports to a background job.
+
+  - slug: networking-breaker-ignores-timeouts
+    kind: config
+    level: core
+    prompt: "Every call to recs-api times out, yet its circuit breaker stays closed. Why?"
+    evidence:
+      - "breakers:"
+      - "  recs-api:"
+      - "    failure_rate_threshold: 50%"
+      - "    window: 30s"
+      - "    count_as_failure: [http_5xx]"
+      - "last 30 s: 0 x 5xx, 1,840 x ReadTimeout"
+      - "state: CLOSED"
+    options:
+      - { key: a, text: "Timeouts aren't counted as failures, so the rate reads 0%" }
+      - { key: b, text: "The 50% threshold is too high to trip on these failures" }
+      - { key: c, text: "The 30 s window is too short to collect enough failures" }
+    answer: a
+    explanation: >-
+      The breaker only counts 5xx answers, and a timeout never gets an answer, so it sees 0%
+      failures and keeps every call waiting on recs-api. A lower threshold or a longer window
+      changes nothing while nothing is counted. Count timeouts and connection errors as failures
+      too.
+
+  - slug: networking-syn-retransmit
+    kind: log
+    level: core
+    prompt: "Some calls to inventory take 1 s or 3 s longer than the rest. Where is the time going?"
+    evidence:
+      - 'curl -w "%{time_namelookup} %{time_connect} %{time_total}"'
+      - "0.001 0.002 0.014"
+      - "0.001 1.004 1.017"
+      - "0.001 0.002 0.012"
+      - "0.001 3.012 3.024"
+      - "inventory$ nstat -az TcpExtListenOverflows"
+      - "TcpExtListenOverflows           0                  0.0"
+    options:
+      - { key: a, text: "inventory's code is slow on some requests, adding 1 s or 3 s" }
+      - { key: b, text: "inventory's accept queue is full, so it drops new connections" }
+      - { key: c, text: "Connection attempts are lost and resent after 1 s, then 2 s later" }
+      - { key: d, text: "DNS lookups sometimes stall for 1 s or 3 s before connecting" }
+    answer: c
+    explanation: >-
+      DNS takes 1 ms and the reply comes about 12 ms after connecting, so the delay is in the
+      TCP connect, in steps of 1 s and 3 s: Linux resends a lost SYN after 1 s, then 2 s later.
+      The accept queue never overflowed, so packets are lost on the way. Check the NIC, switch
+      and firewall drop counters.
+
+  - slug: networking-bound-localhost
+    kind: log
+    level: warmup
+    prompt: "orders-api works from its own host, but every other service is refused. What does ss show?"
+    evidence:
+      - "$ curl http://orders-api:8000/health"
+      - "curl: (7) Failed to connect to orders-api port 8000 after 2 ms:"
+      - "  Couldn't connect to server"
+      - "orders-api$ ss -ltn"
+      - "State  Recv-Q Send-Q Local Address:Port Peer Address:Port"
+      - "LISTEN 0      2048       127.0.0.1:8000      0.0.0.0:*"
+    options:
+      - { key: a, text: "orders-api listens on 127.0.0.1 only, so other hosts are refused" }
+      - { key: b, text: "A firewall drops packets to port 8000 that come from other hosts" }
+      - { key: c, text: "orders-api is overloaded and its backlog turns connections away" }
+    answer: a
+    explanation: >-
+      ss shows the server bound to 127.0.0.1, which only accepts connections from the same host,
+      so the kernel refuses everyone else at once. A firewall that drops packets would time out,
+      not fail in 2 ms, and the empty Recv-Q shows no backlog. Bind to 0.0.0.0, e.g. --bind
+      0.0.0.0:8000.
+
+  - slug: networking-conntrack-full
+    kind: graph
+    level: warmup
+    prompt: "New connections on one host fail at random, while open ones keep working. What is full?"
+    evidence:
+      - "conntrack entries  09:00 181,204  10:00 243,977  10:20 262,144"
+      - "nf_conntrack_max   262,144"
+      - "kernel: nf_conntrack: table full, dropping packet"
+      - "new connects: 31% time out; open connections: no errors"
+    options:
+      - { key: a, text: "The app's listen backlog, which drops new connections when full" }
+      - { key: b, text: "The local port range, so new connections can't get a port" }
+      - { key: c, text: "The app's database pool, so new requests wait for a connection" }
+      - { key: d, text: "The kernel's connection tracking table, used by the firewall" }
+    answer: d
+    explanation: >-
+      The kernel tracks every connection for the firewall, the table hit its 262,144 limit, and
+      it now drops the first packet of new connections, which time out, while tracked ones carry
+      on. Running out of local ports fails at once with "cannot assign requested address". Raise
+      nf_conntrack_max and cut connection churn with keep-alive.
