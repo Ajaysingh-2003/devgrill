@@ -39,13 +39,13 @@ function rows(free: PlanLimitsOut, pro: PlanLimitsOut, drills: number, freeDrill
     { name: "Longest session", free: sessionText(free), pro: sessionText(pro) },
     {
       name: "Teammate replies and nudges",
-      detail: "AI teammates in the war room",
+      detail: "AI teammates in the team chat",
       free: perPeriod(free.ai_messages_per_day, "day"),
       pro: perPeriod(pro.ai_messages_per_day, "day"),
     },
     {
       name: "Write-up reviews",
-      detail: "Your postmortem read against the drill's rubric",
+      detail: "What happened, in your words, checked against the drill's rubric",
       free: perPeriod(free.postmortem_reviews, free.postmortem_reviews_period),
       pro: perPeriod(pro.postmortem_reviews, pro.postmortem_reviews_period),
     },
