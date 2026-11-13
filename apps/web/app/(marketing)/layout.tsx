@@ -15,6 +15,9 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
             <Link href="/drills" className="rounded-sm px-2.5 py-1.5 text-fg-muted hover:text-fg">
               Drills
             </Link>
+            <Link href="/plans" className="rounded-sm px-2.5 py-1.5 text-fg-muted hover:text-fg">
+              Plans
+            </Link>
             <Link href="/sign-in" className="rounded-sm px-2.5 py-1.5 text-fg-muted hover:text-fg">
               Sign in
             </Link>

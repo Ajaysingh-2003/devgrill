@@ -29,6 +29,7 @@ from devgrill_api.routers import (
     debrief,
     internal,
     me,
+    plans,
     quickfire,
     workspace,
 )
@@ -113,7 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1 = APIRouter(
         prefix="/v1", dependencies=[Depends(rate_limit("default"))], responses=PROBLEM_RESPONSES
     )
-    for module in (catalog, me, quickfire, admin, attempts, workspace, debrief, case_files):
+    for module in (catalog, me, plans, quickfire, admin, attempts, workspace, debrief, case_files):
         v1.include_router(module.router)
     app.include_router(v1)
     app.include_router(internal.router)

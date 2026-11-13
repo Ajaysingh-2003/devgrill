@@ -89,14 +89,18 @@ export function usePoll<T>(fetcher: () => Promise<T>, everyMs: number | null): P
 export function useAction<A extends unknown[], R>(action: (...args: A) => Promise<R>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The refusal is one Pro lifts (outside the workspace, callers may link to the plans).
+  const [upgrade, setUpgrade] = useState(false);
   const run = useCallback(
     async (...args: A): Promise<R | undefined> => {
       setBusy(true);
       setError(null);
+      setUpgrade(false);
       try {
         return await action(...args);
       } catch (err) {
         setError(err instanceof ProblemError ? err.message : "That didn't work. Try again.");
+        setUpgrade(err instanceof ProblemError && err.upgrade);
         return undefined;
       } finally {
         setBusy(false);
@@ -104,5 +108,5 @@ export function useAction<A extends unknown[], R>(action: (...args: A) => Promis
     },
     [action],
   );
-  return { run, busy, error, clearError: () => setError(null) };
+  return { run, busy, error, upgrade, clearError: () => setError(null) };
 }

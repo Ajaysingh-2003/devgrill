@@ -128,7 +128,7 @@ Errors are problem+json:
   - Phase 4: lock states and quota display in the UI.
   - Phase 6: the LLM budget.
   - Phase 7: case files and `devgrill-content record`.
-  - Phase 9: plan management UI.
+  - Phase 9: plan management UI (done in ADR 025: the plans page, upgrade prompts, admin grants).
   - Track H: payments, Turnstile, the account-age gate, mining detection.
 
 ## Alternatives considered

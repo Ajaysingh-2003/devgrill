@@ -63,13 +63,22 @@ async def drain(state: Any, grace_s: float = SHUTDOWN_GRACE_S) -> None:
         task.cancel()
 
 
+def _allowance_key(owner_key: str, now: datetime) -> str:
+    return f"ai:messages:{owner_key}:{activity_day(now, DEFAULT_TIMEZONE).isoformat()}"
+
+
 async def take_allowance(valkey: Redis, owner_key: str, limit: int, now: datetime) -> bool:
     """Count one AI message (teammate reply or nudge) against today's allowance (IST day)."""
-    key = f"ai:messages:{owner_key}:{activity_day(now, DEFAULT_TIMEZONE).isoformat()}"
+    key = _allowance_key(owner_key, now)
     used = int(await valkey.incr(key))
     if used == 1:
         await valkey.expire(key, timedelta(days=2))
     return used <= limit
+
+
+async def allowance_used(valkey: Redis, owner_key: str, now: datetime) -> int:
+    """AI messages spent today (IST day), without spending one."""
+    return int(await valkey.get(_allowance_key(owner_key, now)) or 0)
 
 
 async def publish(valkey: Redis, attempt_id: uuid.UUID, payload: dict[str, Any]) -> None:

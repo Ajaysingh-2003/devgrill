@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@devgrill/ui/lib/utils";
+import { UpgradeLink } from "@/components/upgrade-link";
 import { ProblemError, browserApi, call } from "@/lib/browser-api";
 
 const MODES = [
@@ -23,7 +24,7 @@ const MODES = [
   },
 ] as const;
 
-type Refusal = { message: string; link?: { href: string; label: string } };
+type Refusal = { message: string; link?: { href: string; label: string }; upgrade?: boolean };
 
 /** "on Mon, 27 Oct at 05:30 (in 3 days)": when a limit lifts, in the player's own time. */
 function unlocksAt(iso: string, now = new Date()): string {
@@ -142,7 +143,11 @@ export function ModePicker({ scenarioSlug, solved = false }: { scenarioSlug: str
           setRefusal({ message: err.message, link: { href: here, label: "Sign in with GitHub" } });
           break;
         case "upgrade_required":
-          setRefusal({ message: err.message, link: { href: "/drills", label: "See the free drills" } });
+          setRefusal({
+            message: err.message,
+            link: { href: "/drills", label: "See the free drills" },
+            upgrade: err.upgrade,
+          });
           break;
         case "active_attempt_exists": {
           const live = err.instance?.split("/").at(-1);
@@ -155,7 +160,7 @@ export function ModePicker({ scenarioSlug, solved = false }: { scenarioSlug: str
         case "quota_exceeded":
         case "capacity":
         case "budget_paused":
-          setRefusal({ message: `${err.message}${retryText(err.retryAfter)}` });
+          setRefusal({ message: `${err.message}${retryText(err.retryAfter)}`, upgrade: err.upgrade });
           break;
         default:
           setRefusal({ message: err.message });
@@ -221,6 +226,7 @@ export function ModePicker({ scenarioSlug, solved = false }: { scenarioSlug: str
                 {refusal.link.label}
               </Link>
             ) : null}
+            {refusal.upgrade ? <UpgradeLink className="ml-1 text-body" /> : null}
           </p>
         ) : null}
       </div>
@@ -261,6 +267,8 @@ function Blocked({ check, signIn }: { check: PlayCheckOut; signIn: string }) {
           {next.label}
         </Link>
       ) : null}
+      {/* After the free alternative, never instead of it (ADR 025). */}
+      {check.upgrade ? <UpgradeLink className="self-center" /> : null}
     </div>
   );
 }

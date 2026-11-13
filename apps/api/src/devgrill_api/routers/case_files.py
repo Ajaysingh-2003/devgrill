@@ -328,14 +328,22 @@ async def _review(
         raise AppError(409, "answer_first", "Answer the three questions first.")
     if play.reviewed_at is not None:
         raise AppError(409, "already_reviewed", "This write-up has been reviewed.")
-    _, limits = await _tier_and_limits(session, _owner(user, None))
+    tier, limits = await _tier_and_limits(session, _owner(user, None))
     if limits.postmortem_reviews == 0:
-        raise AppError(403, "reviews_not_in_plan", "Write-up reviews aren't part of your plan.")
+        raise AppError(
+            403,
+            "reviews_not_in_plan",
+            "Write-up reviews aren't part of your plan.",
+            upgrade=policy.upgrade_helps(tier, "reviews_not_in_plan"),
+        )
     since = policy.period_start(datetime.now(UTC), limits.postmortem_reviews_period)
     if await repo.reviews_used(session, user.id, since) >= limits.postmortem_reviews:
         period = {"day": "today", "week": "this week"}.get(limits.postmortem_reviews_period, "")
         raise AppError(
-            429, "ai_allowance", f"You've used your {limits.postmortem_reviews} reviews {period}."
+            429,
+            "ai_allowance",
+            f"You've used your {limits.postmortem_reviews} reviews {period}.",
+            upgrade=policy.upgrade_helps(tier, "ai_allowance"),
         )
     llm = llm_of(request.app.state)
     if not llm.enabled("case_review"):

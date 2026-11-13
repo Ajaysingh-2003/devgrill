@@ -39,10 +39,12 @@ test("the admin console has no WCAG 2.2 AA violations", async ({ page }) => {
     ["/admin/ai", /Model calls in the last 7 days/],
     ["/admin/users?q=oc", /Users matching/],
     ["/admin/audit", /Admin and content actions/],
+    ["/admin/plans", /GitHub handles/],
   ];
   for (const [route, table] of pages) {
     await page.goto(route);
-    if (route !== "/admin/audit") await expect(page.getByRole("table", { name: table })).toBeVisible();
+    if (route === "/admin/plans") await expect(page.getByLabel(table)).toBeVisible();
+    else if (route !== "/admin/audit") await expect(page.getByRole("table", { name: table })).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

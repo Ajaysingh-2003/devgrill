@@ -12,6 +12,7 @@ const ROUTES = [
   "/privacy",
   "/terms",
   "/changelog",
+  "/plans",
   "/drills",
   "/drills/caching",
   "/drills/caching/big-sale-meltdown",

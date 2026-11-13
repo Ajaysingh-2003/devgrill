@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { adminMe, adminUsers } from "@devgrill/api-client";
 import { refusal } from "@/components/admin/forbidden";
+import { PlanEditor } from "@/components/admin/plan-editor";
 import { RoleEditor } from "@/components/admin/role-editor";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { api } from "@/lib/api";
@@ -28,7 +29,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/admin/users
         <caption className="sr-only">Users matching {q}</caption>
         <thead className="border-b border-border text-caption text-fg-subtle">
           <tr>
-            {["Handle", "Name", "Plan", "Runs", "Last active", "Joined", "Roles"].map((h) => (
+            {["Handle", "Name", "Plan", "Runs", "Last active", "Joined", "Roles and plan"].map((h) => (
               <th key={h} scope="col" className="px-3 py-2 font-medium">
                 {h}
               </th>
@@ -42,14 +43,30 @@ async function Results({ searchParams }: { searchParams: PageProps<"/admin/users
                 {u.handle}
               </th>
               <td className="px-3 py-2 text-fg-muted">{u.display_name}</td>
-              <td className="px-3 py-2 text-fg-muted">{u.plan}</td>
+              <td className="px-3 py-2 text-fg-muted">
+                <span className="text-fg">{u.plan}</span>
+                {u.plan_until ? (
+                  <span className="block text-caption">
+                    through{" "}
+                    {new Intl.DateTimeFormat("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      timeZone: "Asia/Kolkata",
+                    }).format(new Date(new Date(u.plan_until).getTime() - 1))}
+                  </span>
+                ) : null}
+              </td>
               <td className="px-3 py-2 font-mono text-mono tabular-nums">{u.attempts}</td>
               <td className="px-3 py-2 text-fg-muted">{u.last_active ?? "–"}</td>
               <td className="px-3 py-2 text-fg-muted">
                 <time dateTime={u.created_at}>{u.created_at.slice(0, 10)}</time>
               </td>
               <td className="px-3 py-2">
-                <RoleEditor userId={u.user_id} handle={u.handle} roles={u.roles} />
+                <div className="flex flex-col gap-2">
+                  <RoleEditor userId={u.user_id} handle={u.handle} roles={u.roles} />
+                  <PlanEditor userId={u.user_id} handle={u.handle} plan={u.plan} />
+                </div>
               </td>
             </tr>
           ))}
@@ -59,7 +76,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/admin/users
   );
 }
 
-/** Support lookup and roles (admins only). */
+/** Support lookup, roles and plans (admins only). */
 export default function UsersPage({ searchParams }: PageProps<"/admin/users">) {
   return (
     <>

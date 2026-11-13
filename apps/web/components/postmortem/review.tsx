@@ -3,6 +3,7 @@
 import { getPostmortem, reviewPostmortem, type PostmortemReviewOut } from "@devgrill/api-client";
 import { CircleAlert, CircleCheck, LoaderCircle, Quote, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { UpgradeLink } from "@/components/upgrade-link";
 import { browserApi, call, ProblemError } from "@/lib/browser-api";
 
 const POLL_MS = 5000;
@@ -67,6 +68,7 @@ export function PostmortemReview({
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {review.detail ?? "Not reviewed."}
           </p>
+          {review.upgrade ? <UpgradeLink /> : null}
           {review.status === "failed" ? (
             <button
               type="button"

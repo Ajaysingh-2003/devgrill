@@ -6,6 +6,15 @@ export type Release = { date: string; title: string; changes: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-11-13",
+    title: "Plans",
+    changes: [
+      "A plans page shows what the free plan and Pro include. Pro isn't for sale yet: during the beta it's given to playtesters.",
+      "Settings, Your plan: how many plays, how much practice time, teammate replies and write-up reviews you've used, and when each resets.",
+      "When you reach a limit, DevGrill says which one, when it resets, and what you can do meanwhile.",
+    ],
+  },
+  {
     date: "2026-11-11",
     title: "The first playtest build",
     changes: [

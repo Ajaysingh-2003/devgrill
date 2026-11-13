@@ -9,6 +9,8 @@ export class ProblemError extends Error {
     message: string,
     /** The problem's `instance`: for a conflict, the resource it conflicts with. */
     readonly instance: string | null = null,
+    /** Pro would lift this refusal (ADR 025): show the quiet link to the plans page. */
+    readonly upgrade = false,
   ) {
     super(message);
     this.name = "ProblemError";
@@ -46,5 +48,6 @@ export async function call<T>(request: Promise<Result<T>>): Promise<T> {
     retry ? Number(retry) : null,
     problem?.detail ?? problem?.title ?? "Something went wrong.",
     problem?.instance ?? null,
+    problem?.upgrade === true,
   );
 }

@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     HttpUrl,
     StrictBool,
+    StringConstraints,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -303,6 +304,8 @@ class PlayCheckOut(Model):
     #: The caller's run in progress, when that is what's in the way.
     live_attempt_id: uuid.UUID | None = None
     tier: Literal["guest", "free", "pro", "team"]
+    #: Pro would lift this refusal (ADR 025): the briefing links to the plans page.
+    upgrade: bool = False
 
 
 class AttemptIn(Input):
@@ -661,7 +664,10 @@ class AdminUser(Model):
     handle: str
     display_name: str
     roles: list[str]
+    #: The plan in force now (an expired grant reads free).
     plan: str
+    #: When a granted plan runs out (None: it doesn't, or free).
+    plan_until: datetime | None = None
     attempts: int
     last_active: date | None
     created_at: datetime
@@ -669,6 +675,42 @@ class AdminUser(Model):
 
 class RolesIn(Input):
     roles: list[Role] = Field(max_length=4)
+
+
+GrantablePlan = Literal["free", "pro"]
+Handle = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")]
+
+
+class PlanGrantIn(Input):
+    """Give a user a plan until the end of `until` (India time), or for good; free takes a
+    grant away. `note` says why (playtester, founder, a cohort) and goes in the audit log."""
+
+    plan: GrantablePlan
+    until: date | None = None
+    note: str = Field(min_length=1, max_length=200)
+
+
+class PlanGrantManyIn(PlanGrantIn):
+    handles: list[Handle] = Field(min_length=1, max_length=50)
+
+
+class PlanGrantManyOut(Model):
+    granted: list[str]
+    #: Handles with no DevGrill profile (they haven't signed in yet).
+    unknown: list[str]
+
+
+class PlanGrantOut(Model):
+    user_id: uuid.UUID
+    handle: str
+    display_name: str
+    plan: str
+    valid_until: datetime | None
+    #: False once valid_until has passed: the user is on free again.
+    active: bool
+    note: str | None
+    granted_by: str | None
+    updated_at: datetime
 
 
 class AuditEntry(Model):
@@ -888,6 +930,8 @@ class PostmortemReviewOut(Model):
     status: Literal["pending", "graded", "failed", "unavailable"]
     #: Why it is unavailable or failed, in words for the player.
     detail: str | None = None
+    #: Unavailable because of the free plan's allowance, which Pro lifts (ADR 025).
+    upgrade: bool = False
     criteria: list[CriterionReviewOut] = Field(default_factory=list)
     total: int | None = None
     max: int | None = None
@@ -898,6 +942,59 @@ class PostmortemReviewOut(Model):
     blame: list[str] = Field(default_factory=list)
     feedback: str | None = None
     graded_at: datetime | None = None
+
+
+# --------------------------------------------------------------------------- plans
+
+PeriodName = Literal["day", "week", "ever"]
+
+
+class PlanLimitsOut(Model):
+    """A plan's limits (ADR 013), straight from the code the API enforces."""
+
+    live_access: Literal["tutorial", "free", "all"]
+    concurrent_sandboxes: int
+    live_starts: int
+    live_starts_period: PeriodName
+    sandbox_minutes: int
+    sandbox_minutes_period: PeriodName
+    ttl_minutes: int
+    idle_minutes: int
+    extend_minutes: int
+    max_extends: int
+    ai_messages_per_day: int
+    postmortem_reviews: int
+    postmortem_reviews_period: PeriodName
+
+
+class PlanOut(Model):
+    tier: Literal["free", "pro"]
+    limits: PlanLimitsOut
+
+
+class PlansOut(Model):
+    """The plans page: what each plan includes. Nothing is on sale until billing (Track H)."""
+
+    plans: list[PlanOut]
+    on_sale: bool
+    #: Live drills that can be played today, and how many of them the free plan includes.
+    live_drills: int
+    free_live_drills: int
+
+
+class AllowanceOut(Quota):
+    """One limit and how much of it is used in its current period (resets_at: None for ever)."""
+
+    key: Literal["live_starts", "sandbox_minutes", "ai_messages", "postmortem_reviews"]
+
+
+class MyPlanOut(Model):
+    tier: Literal["free", "pro", "team"]
+    #: When a granted plan runs out (None: it doesn't).
+    valid_until: datetime | None
+    limits: PlanLimitsOut
+    allowances: list[AllowanceOut]
+    on_sale: bool
 
 
 # --------------------------------------------------------------------------- Quick Fire

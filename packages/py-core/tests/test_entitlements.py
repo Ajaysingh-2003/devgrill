@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from devgrill.domain import entitlements as policy
 from devgrill.domain.entitlements import (
     IST,
     Fleet,
@@ -154,3 +155,43 @@ def test_ist_day_differs_from_utc_day():
 def test_naive_now_is_rejected():
     with pytest.raises(ValueError):
         period_start(datetime(2026, 10, 21), "day")
+
+
+# ---------------------------------------------------------------------------- upgrade prompts
+
+
+@pytest.mark.parametrize(
+    ("tier", "refusal", "expected"),
+    [
+        ("free", "upgrade_required", True),
+        ("free", "quota_exceeded", True),
+        ("free", "budget_paused", True),
+        ("free", "ai_allowance", True),
+        ("free", "reviews_not_in_plan", True),
+        # Pro changes neither of these: one live drill at a time, and the shared fleet.
+        ("free", "active_attempt_exists", False),
+        ("free", "capacity", False),
+        ("free", None, False),
+        # Guests sign in first; paid plans never see a prompt.
+        ("guest", "upgrade_required", False),
+        ("guest", "sign_up_required", False),
+        ("pro", "quota_exceeded", False),
+        ("team", "quota_exceeded", False),
+    ],
+)
+def test_upgrade_is_suggested_only_where_pro_lifts_the_limit(
+    tier: policy.Tier, refusal: str | None, expected: bool
+) -> None:
+    assert policy.upgrade_helps(tier, refusal) is expected
+
+
+def test_every_refusal_pro_lifts_is_really_lifted_by_pro() -> None:
+    """The prompt is honest: each limit it names is bigger (or absent) on Pro."""
+    free, pro = policy.limits_for("free"), policy.limits_for("pro")
+    assert pro.live_access == "all" and free.live_access != "all"  # upgrade_required
+    # quota_exceeded: more plays and more minutes per week on Pro.
+    assert pro.live_starts * 7 > free.live_starts
+    assert pro.sandbox_minutes * 7 > free.sandbox_minutes
+    assert not pro.budgeted and free.budgeted  # budget_paused
+    assert pro.ai_messages_per_day > free.ai_messages_per_day  # ai_allowance
+    assert pro.postmortem_reviews > 0  # reviews_not_in_plan
