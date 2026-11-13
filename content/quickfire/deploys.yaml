@@ -10,15 +10,15 @@ cards:
       - "14:02  alert   checkout 5xx rate 18%"
       - "14:02  traffic normal for a Tuesday"
     options:
-      - { key: a, text: "The search deploy, the bigger code change" }
-      - { key: b, text: "The 14:01 config deploy, right before the errors" }
-      - { key: c, text: "Traffic, in case it is a bot" }
-      - { key: d, text: "Postgres, since checkout writes to it" }
+      - { key: a, text: "The 13:10 search deploy, since it changed far more code than the config" }
+      - { key: b, text: "The 14:01 config change: it lands a minute before and touches checkout" }
+      - { key: c, text: "Traffic, in case a bot is hammering checkout with bad requests" }
+      - { key: d, text: "Postgres, since every checkout writes an order row to it" }
     answer: b
     explanation: >-
       The change that lands just before the errors is the first suspect, and config changes
       count as deploys. The 14:01 change touches checkout, the failing route; the search
-      deploy ran fine for an hour. Check it, and roll it back if it fits.
+      deploy ran fine for an hour, and traffic is normal. Check it, and roll it back if it fits.
 
   - slug: deploys-flag-to-100
     kind: diff
@@ -29,10 +29,10 @@ cards:
       - '-  "new_checkout": { "rollout_percent": 5 }'
       - '+  "new_checkout": { "rollout_percent": 100 }'
     options:
-      - { key: a, text: "Set the rollout back to 5 (or 0)" }
-      - { key: b, text: "Roll back the application binary" }
-      - { key: c, text: "Scale up the checkout service" }
-      - { key: d, text: "Write a hotfix for the new checkout" }
+      - { key: a, text: "Set rollout_percent back to 5 (or 0) and let the flag take effect" }
+      - { key: b, text: "Roll the app binary back to the build from before the change" }
+      - { key: c, text: "Scale up checkout so the extra load from 100% gets more capacity" }
+      - { key: d, text: "Write and ship a hotfix for the bug in the new checkout code" }
     answer: a
     explanation: >-
       A flag is a kill switch: turning it back down takes seconds and touches nothing else.
@@ -49,15 +49,16 @@ cards:
       - "CACHE_TTL_SECONDS=86400000"
       - "POOL_SIZE=20"
     options:
-      - { key: a, text: "HTTP_TIMEOUT_MS=3000" }
-      - { key: b, text: "RETRY_COUNT=3" }
-      - { key: c, text: "CACHE_TTL_SECONDS=86400000" }
-      - { key: d, text: "POOL_SIZE=20" }
+      - { key: a, text: "HTTP_TIMEOUT_MS=3000, as 3 seconds is too long to wait on a call" }
+      - { key: b, text: "RETRY_COUNT=3, as three retries can triple the load on a failing service" }
+      - { key: c, text: "CACHE_TTL_SECONDS=86400000, a cache entry that lives for years" }
+      - { key: d, text: "POOL_SIZE=20, too few connections for a production database" }
     answer: c
     explanation: >-
       86,400,000 seconds is over 2.7 years: someone wrote a day in milliseconds into a
-      setting measured in seconds. Units in setting names help, and so does rejecting
-      implausible values at startup.
+      setting measured in seconds. The other values are ordinary choices you might tune, not
+      mistakes. Units in setting names help, and so does rejecting implausible values at
+      startup.
 
   - slug: deploys-env-wins
     kind: config
@@ -69,14 +70,15 @@ cards:
       - "app log: settings loaded (environment wins over the file)"
       - "app log: pool ready max_size=5"
     options:
-      - { key: a, text: "The file wasn't deployed" }
-      - { key: b, text: "The environment variable overrides the file" }
-      - { key: c, text: "The pool is capped at 5 by the driver" }
+      - { key: a, text: "The pool starts at 5 and only grows toward 20 under load" }
+      - { key: b, text: "The deployment's DB_POOL_MAX=5 overrides the file, as the log says" }
+      - { key: c, text: "The Postgres driver caps every pool at 5 connections by default" }
     answer: b
     explanation: >-
       The app loads the file but lets the environment win, and the deployment sets
-      DB_POOL_MAX=5. Editing the file alone changes nothing. Know the precedence order of
-      your config sources before you change a value.
+      DB_POOL_MAX=5. max_size=5 is the ceiling, not a starting size. Editing the file alone
+      changes nothing. Know the precedence order of your config sources before you change a
+      value.
 
   - slug: deploys-canary-says-no
     kind: graph
@@ -88,9 +90,9 @@ cards:
       - "canary      4.1%         210 ms"
       - "canary age  6 minutes"
     options:
-      - { key: a, text: "Promote it: 4% is only 5% of traffic" }
-      - { key: b, text: "Halt it and roll the canary back" }
-      - { key: c, text: "Wait an hour for more data" }
+      - { key: a, text: "Promote it: 4.1% of a 5% slice is only about 0.2% of all requests" }
+      - { key: b, text: "Halt and roll it back: it errs ten times as often as the baseline" }
+      - { key: c, text: "Wait an hour, since six minutes is too little data to judge" }
     answer: b
     explanation: >-
       The canary errs over ten times as often as the baseline. That is the signal a canary
@@ -107,15 +109,16 @@ cards:
       - "10:20  rollback to v141"
       - "10:21  errors continue: column orders.status_v2 does not exist"
     options:
-      - { key: a, text: "The rollback didn't finish" }
-      - { key: b, text: "The migration changed the schema; the old code doesn't fit it" }
-      - { key: c, text: "A second, unrelated bug" }
-      - { key: d, text: "Caches still hold the new version" }
+      - { key: a, text: "The rollback hasn't finished, so some pods still run v142" }
+      - { key: b, text: "Migration 0087 changed the schema, and v141 doesn't fit the new one" }
+      - { key: c, text: "v141 had a second bug all along, which only now shows under load" }
+      - { key: d, text: "Caches still serve v142's responses, so errors linger a few minutes" }
     answer: b
     explanation: >-
       Rolling back code doesn't roll back the database. Migration 0087 changed the schema,
-      and v141 expects the old one. Ship schema changes in backward-compatible steps (expand,
-      migrate, contract), so either version can run against the current schema.
+      and v141 expects the old one: the error now names a different column. Ship schema
+      changes in backward-compatible steps (expand, migrate, contract), so either version can
+      run against the current schema.
 
   - slug: deploys-flag-flicker
     kind: diff
@@ -127,14 +130,15 @@ cards:
       - ""
       - "ROLLOUT_PERCENT = 20"
     options:
-      - { key: a, text: "The flag service is flaky" }
-      - { key: b, text: "Each request rolls the dice: bucket by user id instead" }
-      - { key: c, text: "Browsers cache old pages" }
+      - { key: a, text: "The flag service is flaky and falls back to off when it times out" }
+      - { key: b, text: "Each request rolls the dice; bucket by a hash of the user id instead" }
+      - { key: c, text: "Browsers cache old checkout pages and show them on some reloads" }
     answer: b
     explanation: >-
       The flag is decided per request, so the same user lands in and out of the 20% at
-      random. Hash a stable key, such as the user id, into a bucket so each user keeps one
-      experience. Raising the percentage then adds users without flipping anyone back.
+      random; no flag service is called. Hash a stable key, such as the user id, into a bucket
+      so each user keeps one experience. Raising the percentage then adds users without
+      flipping anyone back.
 
   - slug: deploys-config-everywhere
     kind: log
@@ -146,12 +150,331 @@ cards:
       - "09:05  all regions: 5xx rate 30%"
       - "09:25  config reverted everywhere"
     options:
-      - { key: a, text: "Two reviewers on every config change" }
-      - { key: b, text: "Roll config out region by region, watching errors" }
-      - { key: c, text: "Freeze config changes on weekdays" }
-      - { key: d, text: "Move the setting into code" }
+      - { key: a, text: "Require two reviewers on every config change to catch more mistakes" }
+      - { key: b, text: "Roll config out one region at a time, watching errors in between" }
+      - { key: c, text: "Allow config changes only in a weekly window with more staff on" }
+      - { key: d, text: "Move the setting into code, where unit tests run on every change" }
     answer: b
     explanation: >-
-      Review missed it, as review sometimes will. What turned one mistake into a global
-      outage was shipping it everywhere at once. Staging config like code (one region or a
-      canary first, with automatic checks) keeps the blast radius small.
+      Review missed it, as review sometimes will, and unit tests don't know production
+      latency. What turned one mistake into a global outage was shipping it everywhere at
+      once. Staging config like code (one region or a canary first, with automatic checks)
+      keeps the blast radius small.
+
+  - slug: deploys-host-typo
+    kind: log
+    level: warmup
+    prompt: "Pods from the new release keep restarting. What is the cause?"
+    evidence:
+      - "$ kubectl get pods -l app=orders"
+      - "NAME                     READY   STATUS             RESTARTS      AGE"
+      - "orders-6c8d94f7b-7xk2p   0/1     CrashLoopBackOff   5 (40s ago)   4m"
+      - "$ kubectl logs orders-6c8d94f7b-7xk2p --previous"
+      - "INFO  connecting to postgres at pg-primray.db.svc:5432"
+      - 'ERROR could not translate host name "pg-primray.db.svc" to address'
+      - "ERROR startup failed, exiting with code 1"
+    options:
+      - { key: a, text: "Postgres is down, so the connection at startup fails every time" }
+      - { key: b, text: "The pod runs out of memory at startup and the kernel kills it" }
+      - { key: c, text: "The database host name is misspelled, so the name lookup fails" }
+      - { key: d, text: "The liveness check restarts it before startup has a chance to finish" }
+    answer: c
+    explanation: >-
+      The name doesn't resolve: "pg-primray" is a typo of "pg-primary". A Postgres outage
+      would show connection refused or a timeout, not a failed name lookup, and the app exits
+      on its own with code 1. Fix the host in the config and redeploy, or roll back.
+
+  - slug: deploys-latest-tag
+    kind: config
+    level: warmup
+    prompt: "Pods of this Deployment give different answers to the same request. What in the spec explains it?"
+    evidence:
+      - "spec:"
+      - "  replicas: 4"
+      - "  template:"
+      - "    spec:"
+      - "      containers:"
+      - "        - name: cart"
+      - "          image: registry.internal/cart:latest"
+      - "          imagePullPolicy: Always"
+    options:
+      - { key: a, text: "The latest tag: pods started at different times got different builds" }
+      - { key: b, text: "Four replicas split traffic unevenly, so some pods see stale data" }
+      - { key: c, text: "imagePullPolicy: Always makes running pods re-pull the image hourly" }
+      - { key: d, text: "All four pods share one container name, so their state gets mixed" }
+    answer: a
+    explanation: >-
+      "latest" is a moving label. Each new pod pulls whatever it points to at that moment, so
+      a pod rescheduled today runs a newer build than one started last week, and no rollout
+      ever happened. The pull policy acts only when a container starts: it is how this shows
+      up, not the cause. Pin an exact version or image digest.
+
+  - slug: deploys-cdn-old-assets
+    kind: log
+    level: warmup
+    prompt: "An hour after the deploy, some users still run yesterday's JavaScript. Why?"
+    evidence:
+      - "$ curl -sI https://shop.example.com/static/app.js"
+      - "HTTP/2 200"
+      - "cache-control: public, max-age=86400"
+      - "age: 41210"
+      - "x-cache: Hit from cloudfront"
+    options:
+      - { key: a, text: "The deploy didn't upload the new app.js, so the server has the old one" }
+      - { key: b, text: "The CDN serves its cached app.js for up to a day after the deploy" }
+      - { key: c, text: "Users' browsers block the new script as it fails an integrity check" }
+    answer: b
+    explanation: >-
+      The CDN copy is 41,210 seconds (about 11 hours) old, older than the deploy, so the CDN
+      hasn't asked the server for the new file at all. Put a content hash in asset names
+      (app.3f9a1c.js) so each build gets a new URL, or purge the CDN as part of the deploy.
+
+  - slug: deploys-rollout-by-version
+    kind: graph
+    level: warmup
+    prompt: "A rolling update is a third done and 5xx is rising. What do you do?"
+    evidence:
+      - "5xx rate by version, last 10 min"
+      - "v3.8.0 (old)   4 pods   0.2%"
+      - "v3.9.0 (new)   2 pods   9.7%"
+    options:
+      - { key: a, text: "Let it finish: error rates often spike mid-rollout, then even out" }
+      - { key: b, text: "Restart the new pods to clear whatever bad state they started with" }
+      - { key: c, text: "Scale up the old version so its pods take most of the traffic" }
+      - { key: d, text: "Undo the rollout: only v3.9.0 pods fail, at fifty times the old rate" }
+    answer: d
+    explanation: >-
+      Only the new pods fail, about fifty times as often as the old ones, so the new version
+      is the cause. Finishing the rollout would put it on every pod, scaling the old version
+      leaves the rollout replacing it, and restarting runs the same code again. Undo it now,
+      then look at what changed in v3.9.0.
+
+  - slug: deploys-flag-fallback-on
+    kind: diff
+    level: core
+    prompt: "new_pricing is at 0% rollout, yet every user saw it for two minutes. Why?"
+    evidence:
+      - "pricing/flags.py"
+      - '-    return flags.get("new_pricing", default=False)'
+      - '+    return flags.get("new_pricing", default=True)'
+      - ""
+      - "12:04:10 WARN flag service timeout after 200 ms; using default"
+      - "12:06:15 INFO flag service reachable again"
+    options:
+      - { key: a, text: "The default is now True, so the timeout turned it on for everyone" }
+      - { key: b, text: "Someone raised the rollout to 100% for two minutes, then put it back" }
+      - { key: c, text: "Old pods cached a stale value of on and served it for two minutes" }
+    answer: a
+    explanation: >-
+      The diff made the fallback "on", and for two minutes the flag service timed out, so
+      every check fell back to on. Nobody touched the rollout: the log says the default was
+      used. A fallback should be the safe, old behaviour: set default=False again.
+
+  - slug: deploys-ready-too-early
+    kind: config
+    level: core
+    prompt: "Each deploy brings about 40 seconds of 503s from the new pods. What fixes it?"
+    evidence:
+      - "readinessProbe:"
+      - "  httpGet: { path: /healthz, port: 8080 }"
+      - "  periodSeconds: 5"
+      - "12:00:01 INFO listening on 0.0.0.0:8080"
+      - "12:00:02 INFO GET /healthz 200"
+      - "12:00:03 WARN GET /api/search 503 (index not loaded)"
+      - "12:00:39 INFO search index loaded (2.1 GB)"
+    options:
+      - { key: a, text: "Check readiness every second (periodSeconds: 1) to catch it sooner" }
+      - { key: b, text: "Add a liveness check on /healthz so slow pods get restarted" }
+      - { key: c, text: "Make /healthz report ready only once the search index has loaded" }
+      - { key: d, text: "Run more replicas during deploys so old pods absorb the 503s" }
+    answer: c
+    explanation: >-
+      /healthz answers 200 as soon as the server listens, so the pod gets traffic (and the
+      rollout moves on) 37 seconds before it can search. Checking more often only finds the
+      same 200 sooner. Ready has to mean able to serve: check that the index is loaded. A
+      liveness check only restarts stuck pods; it never holds traffic back.
+
+  - slug: deploys-drop-column-mid-rollout
+    kind: log
+    level: core
+    prompt: "Errors began when migration 0131 ran and stopped once v59 had fully rolled out. What went wrong?"
+    evidence:
+      - "09:00:00  job      migrate-0131: ALTER TABLE users DROP COLUMN bio"
+      - "09:00:04  rollout  api v58 -> v59 started (0/6 pods on v59)"
+      - "09:00:05  api-v58  UndefinedColumn: column users.bio does not exist"
+      - "09:01:40  rollout  3/6 pods on v59; v59 pods log no errors"
+      - "09:02:10  api-v58  UndefinedColumn: column users.bio does not exist"
+      - "09:03:20  rollout  6/6 pods on v59"
+      - "09:03:20  api      errors stop"
+    options:
+      - { key: a, text: "The DROP COLUMN locked the users table until the rollout finished" }
+      - { key: b, text: "The column was dropped while v58 pods, which still read it, served" }
+      - { key: c, text: "v59 has a bug that only shows while both versions run side by side" }
+    answer: b
+    explanation: >-
+      Every error comes from a v58 pod: v58 still reads users.bio, which migration 0131
+      dropped before the rollout. v59 doesn't read it, so the errors stopped with the last v58
+      pod. A lock would show as waits, not a missing column. Expand, migrate, contract: drop a
+      column only after no running version reads it.
+
+  - slug: deploys-httpx-redirects
+    kind: diff
+    level: core
+    prompt: "After this change, every exchange rate lookup fails. What changed?"
+    evidence:
+      - "requirements.txt"
+      - "-requests==2.32.3"
+      - "+httpx==0.28.1"
+      - "fx/client.py"
+      - "-    resp = requests.get(RATES_URL, timeout=5)"
+      - "+    resp = httpx.get(RATES_URL, timeout=5)"
+      - 'INFO HTTP Request: GET http://fx/rates "HTTP/1.1 301 Moved Permanently"'
+      - "ERROR JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+    options:
+      - { key: a, text: "The rates service is down and returns an empty error page" }
+      - { key: b, text: "The 5 second timeout is too short, since httpx counts it differently" }
+      - { key: c, text: "The rates service moved to a new JSON format the parser can't read" }
+      - { key: d, text: "httpx, unlike requests, doesn't follow the 301 redirect by default" }
+    answer: d
+    explanation: >-
+      The service answered 301, and httpx, unlike requests, doesn't follow redirects unless
+      told to, so the code parsed the redirect's empty body as JSON. The service is up: it
+      answered, quickly. Pass follow_redirects=True, or call the final URL directly.
+
+  - slug: deploys-backfill-stays
+    kind: log
+    level: core
+    prompt: "After rolling pricing back to v21, order totals are 100 times too big. What needs undoing?"
+    evidence:
+      - "11:00  deploy    pricing v22: prices stored in cents"
+      - "11:01  job       backfill-cents: 48,210 rows multiplied by 100"
+      - "11:30  alert     checkout p99 2.4 s (slow query in v22)"
+      - "11:35  rollback  pricing v21 (reads prices as dollars)"
+      - "11:37  alert     order totals 100x the usual"
+    options:
+      - { key: a, text: "The rollback didn't take: some pods still run v22, so run it again" }
+      - { key: b, text: "The pricing cache still holds totals that v22 worked out: flush it" }
+      - { key: c, text: "The backfill: rows now hold cents, and v21 reads them as dollars" }
+    answer: c
+    explanation: >-
+      A rollback swaps the code, not the data. The backfill multiplied 48,210 prices by 100,
+      and v21 reads those cents as dollars; v22 itself got totals right. Reverse the backfill,
+      or roll forward with the query fixed. Keep data readable by both versions until the new
+      one has proved itself.
+
+  - slug: deploys-sigterm-502s
+    kind: log
+    level: core
+    prompt: "Every rollout brings a burst of 502s that then clears. What is the likely cause?"
+    evidence:
+      - "12:00:00 rollout  deploy/api started"
+      - "12:00:04 api-7f9c6d-kx2pq (old)  SIGTERM received, exiting"
+      - "12:00:04 ingress  502 upstream api-7f9c6d-kx2pq: connection refused"
+      - "12:00:06 ingress  502 upstream api-7f9c6d-kx2pq: connection refused"
+      - "12:00:09 ingress  endpoint api-7f9c6d-kx2pq removed"
+      - "12:00:40 rollout  3/3 new pods ready; no errors since 12:00:09"
+    options:
+      - { key: a, text: "Old pods exit on SIGTERM while the ingress still sends them traffic" }
+      - { key: b, text: "New pods get traffic before they are ready and refuse connections" }
+      - { key: c, text: "The ingress runs out of upstream connections during the rollout" }
+      - { key: d, text: "The new version fails on some requests until its caches warm up" }
+    answer: a
+    explanation: >-
+      Every 502 goes to an old pod, in the seconds between its exit and the ingress dropping
+      it: Kubernetes sends SIGTERM and removes the endpoint at the same time, not in order.
+      The new pods aren't involved. Keep serving for a few seconds after SIGTERM (a preStop
+      sleep), then drain and exit.
+
+  - slug: deploys-cronjob-timezone
+    kind: config
+    level: hard
+    prompt: "The report should run at 02:00 New York time. In November it runs at 21:00 the evening before. Why?"
+    evidence:
+      - "kind: CronJob"
+      - "spec:"
+      - '  schedule: "0 2 * * *"'
+      - "  jobTemplate:"
+      - "    spec:"
+      - "      template:"
+      - "        spec:"
+      - "          containers:"
+      - "            - name: report"
+      - "              env: [{ name: TZ, value: America/New_York }]"
+    options:
+      - { key: a, text: "The node clock is five hours off, so every job there fires early" }
+      - { key: b, text: "TZ only sets the container's clock; the schedule needs spec.timeZone" }
+      - { key: c, text: "Daylight saving time ended in November and shifted the schedule" }
+      - { key: d, text: "TZ needs a short name like EST, so the controller ignores this one" }
+    answer: b
+    explanation: >-
+      The CronJob controller reads the schedule in its own time zone, usually UTC, and 02:00
+      UTC is 21:00 in New York in November. TZ only changes the clock the report sees once it
+      runs. Daylight saving moves things by an hour, not five, and a node clock five hours off
+      would break far more than one job. Set spec.timeZone: America/New_York.
+
+  - slug: deploys-secret-not-found
+    kind: log
+    level: hard
+    prompt: "The new pods never start, and a teammate wants to read the crash logs. What is wrong?"
+    evidence:
+      - "$ kubectl get pods -l app=pay"
+      - "NAME                 READY   STATUS                       RESTARTS   AGE"
+      - "pay-7d9f8c6b-q8zrt   0/1     CreateContainerConfigError   0          2m"
+      - "$ kubectl describe pod pay-7d9f8c6b-q8zrt | grep -o 'Error: .*'"
+      - 'Error: secret "pay-keys" not found'
+    options:
+      - { key: a, text: "The app crashes on start: read its logs for the stack trace" }
+      - { key: b, text: "The image can't be pulled, so the container never gets created" }
+      - { key: c, text: "The readiness check keeps failing, so the pods stay at 0/1" }
+      - { key: d, text: "The pod uses a Secret that doesn't exist in its namespace" }
+    answer: d
+    explanation: >-
+      CreateContainerConfigError means the container was never created, so there is no
+      crash and no app log to read: restarts are 0. A pull failure would say ImagePullBackOff.
+      The event names the missing Secret, pay-keys. Create it in the pod's namespace or fix the
+      name in the Deployment; the pods then start on their own.
+
+  - slug: deploys-configmap-env
+    kind: diff
+    level: hard
+    prompt: "You raised the timeout in the ConfigMap 20 minutes ago. Checkout still gives up at 800 ms. Why?"
+    evidence:
+      - "k8s/checkout-config.yaml (applied 20 min ago)"
+      - " data:"
+      - '-  UPSTREAM_TIMEOUT_MS: "800"'
+      - '+  UPSTREAM_TIMEOUT_MS: "2500"'
+      - "k8s/checkout.yaml (unchanged)"
+      - "   envFrom:"
+      - "     - configMapRef: { name: checkout-config }"
+      - "$ kubectl get pods -l app=checkout"
+      - "checkout-5f6d8b9c4-2xkq7   1/1   Running   0   2d"
+    options:
+      - { key: a, text: "Env vars are read at container start: restart the pods to pick it up" }
+      - { key: b, text: "The kubelet syncs ConfigMaps every minute or so: wait a little longer" }
+      - { key: c, text: 'ConfigMap values must be numbers, so the quoted "2500" is ignored' }
+    answer: a
+    explanation: >-
+      envFrom copies the ConfigMap into the environment once, when the container starts, and
+      these pods are 2 days old. The periodic sync only updates ConfigMaps mounted as files,
+      so waiting won't help, and ConfigMap values must be strings. Run kubectl rollout
+      restart deploy/checkout.
+
+  - slug: deploys-not-the-deploy
+    kind: graph
+    level: hard
+    prompt: "Errors rose during the v7.3 rollout and the team wants to roll back. What does this say?"
+    evidence:
+      - "5xx rate     13:40   13:50   14:00   14:10"
+      - "v7.2 (old)   0.2%    3.8%    4.1%    4.0%"
+      - "v7.3 (new)   -       -       4.2%    3.9%"
+      - "v7.3 rollout started at 13:58"
+    options:
+      - { key: a, text: "Roll back: the errors arrived with v7.3 and rose during its rollout" }
+      - { key: b, text: "v7.3 isn't the cause: old pods failed first, at the same rate" }
+      - { key: c, text: "Roll forward to v7.4 with a fix for whatever v7.3 broke" }
+      - { key: d, text: "Wait: the rollout hasn't finished, so the data is incomplete" }
+    answer: b
+    explanation: >-
+      The old version hit 3.8% at 13:50, eight minutes before v7.3 existed, and both versions
+      fail at the same rate now. Something they share, such as a dependency or the database,
+      broke. Rolling back costs time and changes nothing; look at what changed around 13:45.

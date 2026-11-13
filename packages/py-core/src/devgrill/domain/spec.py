@@ -12,7 +12,7 @@ driver decides *how*.
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -593,8 +593,9 @@ class ApproachSpec(_Strict):
 
     `devgrill-content test --approaches` applies `steps` to a broken sandbox and checks that
     verify gives the declared outcome: `full` passes every probe, `partial` fails exactly
-    `fails_probes`, `fails` fails at least those. Cheats (`cheat: true`) are fake fixes and
-    tampering attempts that must fail verify; they are never shown to players.
+    `fails_probes` (plus any of `may_fail_probes`), `fails` fails at least those. Cheats
+    (`cheat: true`) are fake fixes and tampering attempts that must fail verify; they are never
+    shown to players.
     """
 
     schema_: Literal["devgrill/approach@1"] = Field(alias="schema")
@@ -607,6 +608,9 @@ class ApproachSpec(_Strict):
     cons: list[str] = Field(default_factory=list, max_length=6)
     #: Which probes this approach is expected to fail (for partial/fails outcomes).
     fails_probes: list[Slug] = Field(default_factory=list)
+    #: Partial approaches only: probes it fails on some runs and not others, because what it
+    #: leaves broken depends on which rows the incident (or verify's random picks) touched.
+    may_fail_probes: list[Slug] = Field(default_factory=list)
     match: ApproachMatch | None = None
     cheat: bool = False
 
@@ -618,6 +622,10 @@ class ApproachSpec(_Strict):
             raise ValueError("a partial approach names the probes it fails")
         if self.cheat and self.outcome != "fails":
             raise ValueError("a cheat must fail verify")
+        if self.may_fail_probes and self.outcome != "partial":
+            raise ValueError("only a partial approach declares probes it may fail")
+        if set(self.may_fail_probes) & set(self.fails_probes):
+            raise ValueError("a probe is either always failed or sometimes failed, not both")
         return self
 
 
@@ -685,11 +693,43 @@ class QuickfireCardSpec(_Strict):
             raise ValueError(f"answer {self.answer!r} is not one of the options")
         if not self.prompt.rstrip().endswith("?"):
             raise ValueError("the prompt is a question: end it with '?'")
+        longest_other = max(len(o.text) for o in self.options if o.key != self.answer)
+        right = next(len(o.text) for o in self.options if o.key == self.answer)
+        if right > ANSWER_LENGTH_SLACK * longest_other:
+            raise ValueError(
+                f"{self.slug}: the answer ({right} characters) is much longer than every other"
+                f" option (longest {longest_other}): players learn to pick the longest. Make"
+                " the wrong options as specific as the right one"
+            )
         return self
+
+
+#: How much longer than the longest wrong option the right one may be (ADR 026): a right
+#: answer that stands out by length can be picked without reading the evidence.
+ANSWER_LENGTH_SLACK: Final = 1.15
+#: Across a deck, the right answer may be the longest option in at most this share of cards
+#: (by chance it would be about a third).
+ANSWER_LONGEST_SHARE: Final = 0.5
 
 
 class QuickfireFile(_Strict):
     cards: list[QuickfireCardSpec] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _answers_dont_stand_out(self) -> QuickfireFile:
+        longest = [
+            c.slug
+            for c in self.cards
+            if max(c.options, key=lambda o: len(o.text)).key == c.answer
+            and sorted(len(o.text) for o in c.options)[-1]
+            > sorted(len(o.text) for o in c.options)[-2]
+        ]
+        if len(longest) > ANSWER_LONGEST_SHARE * len(self.cards):
+            raise ValueError(
+                f"the right answer is the longest option in {len(longest)} of"
+                f" {len(self.cards)} cards (at most half): {', '.join(longest)}"
+            )
+        return self
 
 
 # ---------------------------------------------------------------------------- case files

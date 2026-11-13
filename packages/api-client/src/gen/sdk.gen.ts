@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AbandonAttemptData, AbandonAttemptErrors, AbandonAttemptResponses, AdminAiCostsData, AdminAiCostsErrors, AdminAiCostsResponses, AdminAnalyticsData, AdminAnalyticsErrors, AdminAnalyticsResponses, AdminApproachCandidatesData, AdminApproachCandidatesErrors, AdminApproachCandidatesResponses, AdminAuditData, AdminAuditErrors, AdminAuditResponses, AdminFeedbackData, AdminFeedbackErrors, AdminFeedbackResponses, AdminGrantManyData, AdminGrantManyErrors, AdminGrantManyResponses, AdminMeData, AdminMeErrors, AdminMeResponses, AdminPlansData, AdminPlansErrors, AdminPlansResponses, AdminReviewCandidateData, AdminReviewCandidateErrors, AdminReviewCandidateResponses, AdminScenarioActionData, AdminScenarioActionErrors, AdminScenarioActionResponses, AdminScenarioReportData, AdminScenarioReportErrors, AdminScenarioReportResponses, AdminScenariosData, AdminScenariosErrors, AdminScenariosResponses, AdminSetPlanData, AdminSetPlanErrors, AdminSetPlanResponses, AdminSetRolesData, AdminSetRolesErrors, AdminSetRolesResponses, AdminUsersData, AdminUsersErrors, AdminUsersResponses, AnswerCardData, AnswerCardErrors, AnswerCardResponses, AnswerCaseFileData, AnswerCaseFileErrors, AnswerCaseFileResponses, AttemptEventsData, AttemptEventsErrors, AttemptEventsResponses, CacheInsightsData, CacheInsightsErrors, CacheInsightsResponses, CalibrationDeckData, CalibrationDeckErrors, CalibrationDeckResponses, CanPlayData, CanPlayErrors, CanPlayResponses, ClaimGuestData, ClaimGuestErrors, ClaimGuestResponses, CreateGuestTokenData, CreateGuestTokenErrors, CreateGuestTokenResponses, CreateWsTicketData, CreateWsTicketErrors, CreateWsTicketResponses, DailyChallengeData, DailyChallengeErrors, DailyChallengeResponses, DbInsightsData, DbInsightsErrors, DbInsightsResponses, DbQueryData, DbQueryErrors, DbQueryResponses, DeclareMitigatedData, DeclareMitigatedErrors, DeclareMitigatedResponses, DeployChangesData, DeployChangesErrors, DeployChangesResponses, DeployData, DeployErrors, DeployResponses, ExportMeData, ExportMeErrors, ExportMeResponses, ExtendAttemptData, ExtendAttemptErrors, ExtendAttemptResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetApproachesData, GetApproachesErrors, GetApproachesResponses, GetAttemptData, GetAttemptErrors, GetAttemptResponses, GetCaseEvidenceData, GetCaseEvidenceErrors, GetCaseEvidenceResponses, GetCaseFileData, GetCaseFileErrors, GetCaseFileResponses, GetDebriefData, GetDebriefErrors, GetDebriefResponses, GetDrillFeedbackData, GetDrillFeedbackErrors, GetDrillFeedbackResponses, GetMeData, GetMeErrors, GetMeResponses, GetPostmortemData, GetPostmortemErrors, GetPostmortemResponses, GetScenarioData, GetScenarioErrors, GetScenarioResponses, GetTrackData, GetTrackErrors, GetTrackResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, HealthzData, HealthzResponses, ListCaseFilesData, ListCaseFilesErrors, ListCaseFilesResponses, ListDeploysData, ListDeploysErrors, ListDeploysResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListHintsData, ListHintsErrors, ListHintsResponses, ListPlansData, ListPlansErrors, ListPlansResponses, ListScenariosData, ListScenariosErrors, ListScenariosResponses, ListTracksData, ListTracksErrors, ListTracksResponses, MyAttemptsData, MyAttemptsErrors, MyAttemptsResponses, MyLeaveData, MyLeaveErrors, MyLeaveResponses, MyPlanData, MyPlanErrors, MyPlanResponses, MyProgressData, MyProgressErrors, MyProgressResponses, MyRatingsData, MyRatingsErrors, MyRatingsResponses, MyStreakData, MyStreakErrors, MyStreakResponses, MyUsageData, MyUsageErrors, MyUsageResponses, NudgeData, NudgeErrors, NudgeResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PauseEmailsData, PauseEmailsErrors, PauseEmailsResponses, PostMessageData, PostMessageErrors, PostMessageResponses, PublicProfileData, PublicProfileErrors, PublicProfileResponses, QuickfireDeckData, QuickfireDeckErrors, QuickfireDeckResponses, ReadFileData, ReadFileErrors, ReadFileResponses, ReadyzData, ReadyzErrors, ReadyzResponses, ResetAttemptData, ResetAttemptErrors, ResetAttemptResponses, RestartServiceData, RestartServiceErrors, RestartServiceResponses, ReviewCaseFileData, ReviewCaseFileErrors, ReviewCaseFileResponses, ReviewPostmortemData, ReviewPostmortemErrors, ReviewPostmortemResponses, RollbackData, RollbackErrors, RollbackResponses, SandboxStatusData, SandboxStatusErrors, SandboxStatusResponses, SaveDrillFeedbackData, SaveDrillFeedbackErrors, SaveDrillFeedbackResponses, SavePostmortemData, SavePostmortemErrors, SavePostmortemResponses, SetLeaveData, SetLeaveErrors, SetLeaveResponses, ShareCardData, ShareCardErrors, ShareCardResponses, StartAttemptData, StartAttemptErrors, StartAttemptResponses, SubmitPostmortemData, SubmitPostmortemErrors, SubmitPostmortemResponses, TakeHintData, TakeHintErrors, TakeHintResponses, TouchAttemptData, TouchAttemptErrors, TouchAttemptResponses, VerifyAttemptData, VerifyAttemptErrors, VerifyAttemptResponses, WeeklyChallengeData, WeeklyChallengeErrors, WeeklyChallengeResponses, WriteFileData, WriteFileErrors, WriteFileResponses } from './types.gen';
+import type { AbandonAttemptData, AbandonAttemptErrors, AbandonAttemptResponses, AdminAiCostsData, AdminAiCostsErrors, AdminAiCostsResponses, AdminAnalyticsData, AdminAnalyticsErrors, AdminAnalyticsResponses, AdminApproachCandidatesData, AdminApproachCandidatesErrors, AdminApproachCandidatesResponses, AdminAuditData, AdminAuditErrors, AdminAuditResponses, AdminFeedbackData, AdminFeedbackErrors, AdminFeedbackResponses, AdminGrantManyData, AdminGrantManyErrors, AdminGrantManyResponses, AdminMeData, AdminMeErrors, AdminMeResponses, AdminPlansData, AdminPlansErrors, AdminPlansResponses, AdminReviewCandidateData, AdminReviewCandidateErrors, AdminReviewCandidateResponses, AdminScenarioActionData, AdminScenarioActionErrors, AdminScenarioActionResponses, AdminScenarioReportData, AdminScenarioReportErrors, AdminScenarioReportResponses, AdminScenariosData, AdminScenariosErrors, AdminScenariosResponses, AdminSetPlanData, AdminSetPlanErrors, AdminSetPlanResponses, AdminSetRolesData, AdminSetRolesErrors, AdminSetRolesResponses, AdminUsersData, AdminUsersErrors, AdminUsersResponses, AnswerCardData, AnswerCardErrors, AnswerCardResponses, AnswerCaseFileData, AnswerCaseFileErrors, AnswerCaseFileResponses, AnswerInRunData, AnswerInRunErrors, AnswerInRunResponses, AttemptEventsData, AttemptEventsErrors, AttemptEventsResponses, CacheInsightsData, CacheInsightsErrors, CacheInsightsResponses, CalibrationDeckData, CalibrationDeckErrors, CalibrationDeckResponses, CanPlayData, CanPlayErrors, CanPlayResponses, ClaimGuestData, ClaimGuestErrors, ClaimGuestResponses, CreateGuestTokenData, CreateGuestTokenErrors, CreateGuestTokenResponses, CreateWsTicketData, CreateWsTicketErrors, CreateWsTicketResponses, DailyChallengeData, DailyChallengeErrors, DailyChallengeResponses, DbInsightsData, DbInsightsErrors, DbInsightsResponses, DbQueryData, DbQueryErrors, DbQueryResponses, DeclareMitigatedData, DeclareMitigatedErrors, DeclareMitigatedResponses, DeployChangesData, DeployChangesErrors, DeployChangesResponses, DeployData, DeployErrors, DeployResponses, ExportMeData, ExportMeErrors, ExportMeResponses, ExtendAttemptData, ExtendAttemptErrors, ExtendAttemptResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetApproachesData, GetApproachesErrors, GetApproachesResponses, GetAttemptData, GetAttemptErrors, GetAttemptResponses, GetCaseEvidenceData, GetCaseEvidenceErrors, GetCaseEvidenceResponses, GetCaseFileData, GetCaseFileErrors, GetCaseFileResponses, GetDebriefData, GetDebriefErrors, GetDebriefResponses, GetDrillFeedbackData, GetDrillFeedbackErrors, GetDrillFeedbackResponses, GetMeData, GetMeErrors, GetMeResponses, GetPostmortemData, GetPostmortemErrors, GetPostmortemResponses, GetRunData, GetRunErrors, GetRunResponses, GetScenarioData, GetScenarioErrors, GetScenarioResponses, GetTrackData, GetTrackErrors, GetTrackResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, HealthzData, HealthzResponses, ListCaseFilesData, ListCaseFilesErrors, ListCaseFilesResponses, ListDeploysData, ListDeploysErrors, ListDeploysResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListHintsData, ListHintsErrors, ListHintsResponses, ListPlansData, ListPlansErrors, ListPlansResponses, ListScenariosData, ListScenariosErrors, ListScenariosResponses, ListTracksData, ListTracksErrors, ListTracksResponses, MyAttemptsData, MyAttemptsErrors, MyAttemptsResponses, MyLeaveData, MyLeaveErrors, MyLeaveResponses, MyPlanData, MyPlanErrors, MyPlanResponses, MyProgressData, MyProgressErrors, MyProgressResponses, MyQuickfireData, MyQuickfireErrors, MyQuickfireResponses, MyRatingsData, MyRatingsErrors, MyRatingsResponses, MyStreakData, MyStreakErrors, MyStreakResponses, MyUsageData, MyUsageErrors, MyUsageResponses, NudgeData, NudgeErrors, NudgeResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PauseEmailsData, PauseEmailsErrors, PauseEmailsResponses, PostMessageData, PostMessageErrors, PostMessageResponses, PublicProfileData, PublicProfileErrors, PublicProfileResponses, ReadFileData, ReadFileErrors, ReadFileResponses, ReadyzData, ReadyzErrors, ReadyzResponses, ResetAttemptData, ResetAttemptErrors, ResetAttemptResponses, RestartServiceData, RestartServiceErrors, RestartServiceResponses, ReviewCaseFileData, ReviewCaseFileErrors, ReviewCaseFileResponses, ReviewPostmortemData, ReviewPostmortemErrors, ReviewPostmortemResponses, RollbackData, RollbackErrors, RollbackResponses, SandboxStatusData, SandboxStatusErrors, SandboxStatusResponses, SaveDrillFeedbackData, SaveDrillFeedbackErrors, SaveDrillFeedbackResponses, SavePostmortemData, SavePostmortemErrors, SavePostmortemResponses, SetLeaveData, SetLeaveErrors, SetLeaveResponses, ShareCardData, ShareCardErrors, ShareCardResponses, ShareQuickfireData, ShareQuickfireErrors, ShareQuickfireResponses, StartAttemptData, StartAttemptErrors, StartAttemptResponses, StartRunData, StartRunErrors, StartRunResponses, SubmitPostmortemData, SubmitPostmortemErrors, SubmitPostmortemResponses, TakeHintData, TakeHintErrors, TakeHintResponses, TouchAttemptData, TouchAttemptErrors, TouchAttemptResponses, VerifyAttemptData, VerifyAttemptErrors, VerifyAttemptResponses, WeeklyChallengeData, WeeklyChallengeErrors, WeeklyChallengeResponses, WriteFileData, WriteFileErrors, WriteFileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -657,6 +657,14 @@ export const myPlan = <ThrowOnError extends boolean = false>(options?: Options<M
 export const myProgress = <ThrowOnError extends boolean = false>(options?: Options<MyProgressData, ThrowOnError>): RequestResult<MyProgressResponses, MyProgressErrors, ThrowOnError> => (options?.client ?? client).get<MyProgressResponses, MyProgressErrors, ThrowOnError>({ url: '/v1/me/progress', ...options });
 
 /**
+ * My Quickfire
+ *
+ * The player's Quick Fire rating (None before their first finished run), bests and recent
+ * runs. Any run left open is finished first, so the numbers are current.
+ */
+export const myQuickfire = <ThrowOnError extends boolean = false>(options?: Options<MyQuickfireData, ThrowOnError>): RequestResult<MyQuickfireResponses, MyQuickfireErrors, ThrowOnError> => (options?.client ?? client).get<MyQuickfireResponses, MyQuickfireErrors, ThrowOnError>({ url: '/v1/me/quickfire', ...options });
+
+/**
  * My Ratings
  *
  * Per-track Glicko-2 rating with recent history (tracks played at least once).
@@ -694,8 +702,10 @@ export const listPlans = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Answer Card
  *
- * Whether `choice` is right, with the answer and why. A signed-in answer counts as the
- * day's activity for the streak (any Quick Fire play does, PLAN §8.5).
+ * Check one card outside a run (the onboarding calibration), with the answer and why.
+ *
+ * It reveals the answer, so it refuses while any run is waiting on that card: otherwise it
+ * would answer a run's card for you.
  */
 export const answerCard = <ThrowOnError extends boolean = false>(options: Options<AnswerCardData, ThrowOnError>): RequestResult<AnswerCardResponses, AnswerCardErrors, ThrowOnError> => (options.client ?? client).post<AnswerCardResponses, AnswerCardErrors, ThrowOnError>({
     url: '/v1/quickfire/cards/{card_id}/answer',
@@ -707,11 +717,43 @@ export const answerCard = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Quickfire Deck
+ * Start Run
  *
- * Random cards for a run, from one track or all of them. Answers are checked one by one.
+ * Start a run (signed in, or with a guest token): the clock starts now, and the first card
+ * comes back. A run still open is finished first ("replaced" if its time hadn't run out).
  */
-export const quickfireDeck = <ThrowOnError extends boolean = false>(options?: Options<QuickfireDeckData, ThrowOnError>): RequestResult<QuickfireDeckResponses, QuickfireDeckErrors, ThrowOnError> => (options?.client ?? client).get<QuickfireDeckResponses, QuickfireDeckErrors, ThrowOnError>({ url: '/v1/quickfire/deck', ...options });
+export const startRun = <ThrowOnError extends boolean = false>(options: Options<StartRunData, ThrowOnError>): RequestResult<StartRunResponses, StartRunErrors, ThrowOnError> => (options.client ?? client).post<StartRunResponses, StartRunErrors, ThrowOnError>({
+    url: '/v1/quickfire/runs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Run
+ *
+ * A run as it stands: the card to answer, or the results once it's over (a refresh
+ * resumes it; the clock kept running).
+ */
+export const getRun = <ThrowOnError extends boolean = false>(options: Options<GetRunData, ThrowOnError>): RequestResult<GetRunResponses, GetRunErrors, ThrowOnError> => (options.client ?? client).get<GetRunResponses, GetRunErrors, ThrowOnError>({ url: '/v1/quickfire/runs/{run_id}', ...options });
+
+/**
+ * Answer In Run
+ *
+ * Answer the card at `position`. Comes back with whether it was right and why, the points
+ * it earned, and the run: the next card, or the results. Sending the same answer again (a
+ * retry) returns the same result; an answer after the clock runs out is a 409 `run_over`.
+ */
+export const answerInRun = <ThrowOnError extends boolean = false>(options: Options<AnswerInRunData, ThrowOnError>): RequestResult<AnswerInRunResponses, AnswerInRunErrors, ThrowOnError> => (options.client ?? client).post<AnswerInRunResponses, AnswerInRunErrors, ThrowOnError>({
+    url: '/v1/quickfire/runs/{run_id}/answers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Scenarios
@@ -741,6 +783,14 @@ export const getApproaches = <ThrowOnError extends boolean = false>(options: Opt
  * briefing asks before showing the start button; starting checks again (this is advice).
  */
 export const canPlay = <ThrowOnError extends boolean = false>(options: Options<CanPlayData, ThrowOnError>): RequestResult<CanPlayResponses, CanPlayErrors, ThrowOnError> => (options.client ?? client).get<CanPlayResponses, CanPlayErrors, ThrowOnError>({ url: '/v1/scenarios/{slug}/play', ...options });
+
+/**
+ * Share Quickfire
+ *
+ * A finished run's score for its share card: public to anyone with the link (the run id
+ * is unguessable). Nothing about who played or which cards came up.
+ */
+export const shareQuickfire = <ThrowOnError extends boolean = false>(options: Options<ShareQuickfireData, ThrowOnError>): RequestResult<ShareQuickfireResponses, ShareQuickfireErrors, ThrowOnError> => (options.client ?? client).get<ShareQuickfireResponses, ShareQuickfireErrors, ThrowOnError>({ url: '/v1/share/quickfire/{run_id}', ...options });
 
 /**
  * Share Card

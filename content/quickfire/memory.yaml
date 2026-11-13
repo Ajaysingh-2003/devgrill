@@ -12,14 +12,14 @@ cards:
       - "Thu    1.6 GB"
       - "traffic: flat all week"
     options:
-      - { key: a, text: "Normal growth from more traffic" }
-      - { key: b, text: "A leak: memory grows and is never given back" }
-      - { key: c, text: "The garbage collector is turned off" }
+      - { key: a, text: "Normal growth from more users, so memory rises with the load" }
+      - { key: b, text: "A leak: something keeps references it no longer needs" }
+      - { key: c, text: "A cache warming up after the deploy; it levels off once full" }
     answer: b
     explanation: >-
       Memory climbs steadily with flat traffic and only drops at a deploy, the shape of a leak:
       something keeps references it no longer needs. Traffic growth would follow the traffic,
-      and with no collector at all it would climb much faster.
+      and a warming cache would level off, not keep climbing for days.
 
   - slug: memory-oomkilled
     kind: log
@@ -32,10 +32,10 @@ cards:
       - "Limits:      memory: 512Mi"
       - "Restart Count: 14"
     options:
-      - { key: a, text: "The app crashes on a bad request" }
-      - { key: b, text: "A health check fails and restarts it" }
-      - { key: c, text: "It goes over its 512 Mi memory limit and is killed" }
-      - { key: d, text: "The node is being drained" }
+      - { key: a, text: "The app crashes on a bad request and exits with code 137" }
+      - { key: b, text: "A failing liveness check makes the kubelet restart it" }
+      - { key: c, text: "It passes its 512 Mi memory limit, so the kernel kills it" }
+      - { key: d, text: "The node is being drained, so its pods move to other nodes" }
     answer: c
     explanation: >-
       OOMKilled with exit code 137 means the kernel killed the process for exceeding its memory
@@ -54,14 +54,14 @@ cards:
       - "+        _seen[key] = compute_price(sku, region, currency)"
       - "+    return _seen[key]"
     options:
-      - { key: a, text: "compute_price allocates too much" }
-      - { key: b, text: "The key includes the current time, so every call adds an entry" }
-      - { key: c, text: "Dictionaries in Python never shrink" }
+      - { key: a, text: "compute_price now allocates more memory on every call" }
+      - { key: b, text: "time.time() in the key makes every call a new entry" }
+      - { key: c, text: "Python dicts never shrink, so old entries keep their space" }
     answer: b
     explanation: >-
       Adding time.time() to the key makes every call unique, so the dict never gets a hit and
-      grows with every request. Drop the time from the key and give the cache a size limit, for
-      example with functools.lru_cache.
+      grows with every request. compute_price didn't change, and nothing is ever removed. Drop
+      the time from the key and give the cache a size limit, for example with lru_cache.
 
   - slug: memory-gc-thrash
     kind: log
@@ -73,14 +73,14 @@ cards:
       - "[Full GC (Ergonomics) 3.9G->3.9G(4.0G), 7.02 secs]"
       - "java.lang.OutOfMemoryError: Java heap space"
     options:
-      - { key: a, text: "The heap is nearly full of live objects and GC frees nothing" }
-      - { key: b, text: "The garbage collector settings are too aggressive" }
-      - { key: c, text: "The machine is swapping to disk" }
+      - { key: a, text: "The heap is full of live objects, so each GC frees almost nothing" }
+      - { key: b, text: "GC settings are too aggressive, so it collects far too often" }
+      - { key: c, text: "The machine is swapping to disk, which slows every GC pass" }
     answer: a
     explanation: >-
       Each full collection takes seconds and frees almost nothing (3.9G to 3.9G), so the heap is
-      full of objects still in use. The pauses come first, then the OutOfMemoryError. A heap
-      dump shows what holds the memory.
+      full of objects still in use. Swapping or GC settings would slow it, but not fill the heap
+      or end in OutOfMemoryError. A heap dump shows what holds the memory.
 
   - slug: memory-regex-backtracking
     kind: log
@@ -92,15 +92,15 @@ cards:
       - 'input:   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"'
       - "elapsed: 212 s (still running)"
     options:
-      - { key: a, text: "The input is too long for the server" }
-      - { key: b, text: "The regex engine has a memory leak" }
-      - { key: c, text: "Nested repetition makes the regex try every split" }
-      - { key: d, text: "The request is stuck waiting for the database" }
+      - { key: a, text: "The input is too long, so the matcher runs out of stack" }
+      - { key: b, text: "The regex engine leaks memory on every failed match attempt" }
+      - { key: c, text: "Nested repetition makes the regex try every split of the a's" }
+      - { key: d, text: "The request waits on the database while it holds the core" }
     answer: c
     explanation: >-
       (a+)+ can split a run of a's in exponentially many ways, and the final b forces the engine
-      to try them all before failing. Rewrite the pattern without nested repetition, or use a
-      regex engine with linear time and a timeout.
+      to try them all before failing. The input is only 42 characters. Rewrite the pattern
+      without nested repetition, or use a regex engine with linear time and a timeout.
 
   - slug: memory-file-descriptors
     kind: log
@@ -112,10 +112,10 @@ cards:
       - "ls /proc/4121/fd | wc -l: 1024"
       - "lsof: 1,002 x /var/data/export.csv (deleted)"
     options:
-      - { key: a, text: "The disk is full" }
-      - { key: b, text: "Too many users are connected" }
-      - { key: c, text: "The export file is corrupted" }
-      - { key: d, text: "Files are opened and never closed, using up the limit" }
+      - { key: a, text: "The disk is full, so new files and sockets can't be created" }
+      - { key: b, text: "Too many users are connected, using up the socket limit" }
+      - { key: c, text: "The export file is corrupted, so each open fails and retries" }
+      - { key: d, text: "export.csv is opened and never closed, using up the 1,024 limit" }
     answer: d
     explanation: >-
       Over a thousand handles point at the same export file, so the code opens it without
@@ -133,8 +133,8 @@ cards:
       - "listeners on PriceFeed after 6 h: 48,112"
     options:
       - { key: a, text: "Each request adds a listener and never removes it" }
-      - { key: b, text: "The price feed sends too many events" }
-      - { key: c, text: "setMaxListeners is set too low" }
+      - { key: b, text: "The price feed sends so many events that a backlog builds up" }
+      - { key: c, text: "setMaxListeners is too low, so Node warns and slows down" }
     answer: a
     explanation: >-
       The listener count keeps rising, so code adds one per request or connection without
@@ -151,11 +151,332 @@ cards:
       - "tax-service p99: 30 s (normally 80 ms)"
       - "cpu: 9%"
     options:
-      - { key: a, text: "The server needs more CPU" }
-      - { key: b, text: "All threads wait on a slow downstream call" }
-      - { key: c, text: "The garbage collector pauses the threads" }
+      - { key: a, text: "The server needs more CPU, as 200 threads compete for it" }
+      - { key: b, text: "All threads wait on a slow downstream call, so new ones queue" }
+      - { key: c, text: "Long garbage collector pauses stop all 200 threads at once" }
     answer: b
     explanation: >-
       Every thread is busy waiting on tax-service, which slowed from 80 ms to 30 s, so new
       requests queue even though the CPU is idle. A short timeout on that call (and a circuit
       breaker) frees the threads.
+
+  - slug: memory-cpu-steal
+    kind: graph
+    level: warmup
+    prompt: "The API slowed down with no deploy and the same traffic. What do the host's CPU readouts show?"
+    evidence:
+      - "time    app cpu   steal   p99"
+      - "09:00   38%       1%      120 ms"
+      - "09:30   37%       29%     610 ms"
+      - "10:00   38%       44%     1.4 s"
+      - "host: VM on a shared hypervisor"
+    options:
+      - { key: a, text: "The app uses more CPU over time, which slows every request" }
+      - { key: b, text: "Garbage collector pauses grow longer and stall the process" }
+      - { key: c, text: "The app's CPU limit is too low, so the kernel throttles it" }
+      - { key: d, text: "Another guest on the same host is taking the CPU" }
+    answer: d
+    explanation: >-
+      Steal is time the VM was ready to run but the hypervisor gave the CPU to another guest. It
+      rose from 1% to 44% while the app's own use stayed flat, so a noisy neighbour slows it. A
+      CPU limit shows up as throttling, not steal. Move to another host or a dedicated instance.
+
+  - slug: memory-busy-wait
+    kind: diff
+    level: warmup
+    prompt: "After this change, each export in progress keeps one CPU core at 100%. Why?"
+    evidence:
+      - " def wait_for(job):"
+      - "     while not job.done():"
+      - "-        time.sleep(0.5)"
+      - "+        pass"
+      - "     return job.result()"
+    options:
+      - { key: a, text: "The loop now spins with no pause, checking the job nonstop" }
+      - { key: b, text: "job.done() got slower, so each check now takes a whole core" }
+      - { key: c, text: "The export itself does more work now and uses the whole core" }
+    answer: a
+    explanation: >-
+      Without the sleep the loop never pauses, so it burns a whole core asking the same question
+      millions of times a second. Neither job.done() nor the export changed, so their cost didn't
+      either. Put the sleep back, or simply block on job.result() with a timeout.
+
+  - slug: memory-swap-storm
+    kind: log
+    level: warmup
+    prompt: "The host barely responds and the disk is busy, but the app's CPU is low. What is happening?"
+    evidence:
+      - "$ sar -W 600 3"
+      - "09:00:01 AM  pswpin/s pswpout/s"
+      - "09:10:01 AM      0.00      0.00"
+      - "09:20:01 AM   2841.22   3310.57"
+      - "09:30:01 AM   3122.90   2987.04"
+      - "$ grep -E 'MemAvailable|SwapFree' /proc/meminfo"
+      - "MemAvailable:      98304 kB"
+      - "SwapFree:        1290240 kB"
+    options:
+      - { key: a, text: "The disk is failing, so every read retries and keeps it busy" }
+      - { key: b, text: "RAM is used up, so pages go out to swap and straight back" }
+      - { key: c, text: "A log file is filling the disk, and the writes keep it busy" }
+      - { key: d, text: "The app is stuck in a busy loop that keeps the host busy" }
+    answer: b
+    explanation: >-
+      Thousands of pages a second go out to swap and come back in, with under 100 MB available,
+      so the system spends its time waiting on swap. The disk is busy because of the swapping,
+      not because it is failing. Find what uses the memory and cut it, or add RAM.
+
+  - slug: memory-xmx-over-limit
+    kind: config
+    level: warmup
+    prompt: "This JVM pod is OOMKilled once its heap fills up. What is wrong in its config?"
+    evidence:
+      - "resources:"
+      - "  requests: { memory: 2Gi, cpu: 500m }"
+      - "  limits:   { memory: 2Gi }"
+      - "env:"
+      - "  - name: JAVA_TOOL_OPTIONS"
+      - '    value: "-Xmx4g"'
+    options:
+      - { key: a, text: "The 500m CPU request is too low for the JVM to collect in time" }
+      - { key: b, text: "Request and limit are equal, so the pod has no room to burst" }
+      - { key: c, text: "-Xmx4g lets the heap grow to 4 GB inside a 2 GiB limit" }
+    answer: c
+    explanation: >-
+      -Xmx4g lets the heap grow to 4 GB, so the kernel kills the container at 2 GiB long before
+      Java would throw OutOfMemoryError. Equal request and limit is fine. Keep the heap well below
+      the limit, for example with -XX:MaxRAMPercentage=75.
+
+  - slug: memory-cfs-throttling
+    kind: log
+    level: core
+    prompt: "p99 is high, yet the pod averages 0.31 of its 0.5 CPU. What do the cgroup files show?"
+    evidence:
+      - "$ cat /sys/fs/cgroup/cpu.max"
+      - "50000 100000"
+      - "$ grep -E 'periods|throttled' /sys/fs/cgroup/cpu.stat"
+      - "nr_periods 36000"
+      - "nr_throttled 21412"
+      - "throttled_usec 412345678"
+    options:
+      - { key: a, text: "It uses its quota in bursts and is paused in most 100 ms periods" }
+      - { key: b, text: "Other pods use up the node's CPU, so this one gets less time" }
+      - { key: c, text: "The average is under the limit, so CPU can't be what slows it" }
+      - { key: d, text: "The process waits on disk I/O, which the CPU numbers don't show" }
+    answer: a
+    explanation: >-
+      cpu.max allows 50 ms of CPU in every 100 ms. Bursts of work use it up early and the
+      container is paused for the rest of the period: 21,412 of 36,000 periods were throttled by
+      its own quota. An average under the limit hides this. Raise or remove the CPU limit, or
+      run fewer threads.
+
+  - slug: memory-sync-route-threadpool
+    kind: diff
+    level: core
+    prompt: "After this change, the API runs at most 40 requests at a time while CPU sits at 6%. Why?"
+    evidence:
+      - ' @app.get("/invoice/{id}")'
+      - "-async def invoice(id: int):"
+      - '-    r = await client.get(f"{BILLING}/invoices/{id}")'
+      - "+def invoice(id: int):"
+      - '+    r = requests.get(f"{BILLING}/invoices/{id}", timeout=10)'
+      - "     return r.json()"
+      - "run: uvicorn api:app --workers 1"
+      - "load test, 200 users: 40 in flight, 160 queued, 0 errors"
+      - "billing p50: 900 ms (unchanged); app cpu: 6%"
+    options:
+      - { key: a, text: "def routes still block the event loop, so requests run one by one" }
+      - { key: b, text: "requests keeps at most 10 connections per host, so calls queue" }
+      - { key: c, text: "FastAPI runs def routes on a 40-thread pool; each call holds one" }
+      - { key: d, text: "uvicorn caps concurrency at 40 and turns the other requests away" }
+    answer: c
+    explanation: >-
+      FastAPI runs a plain def route in AnyIO's thread pool, which has 40 threads by default.
+      Each request holds a thread for the whole 900 ms billing call, so request 41 queues while
+      the CPU idles. The loop isn't blocked (40 run at once) and nothing is turned away. Go back
+      to async def with the async client, or raise the pool's limit.
+
+  - slug: memory-tmpfs-emptydir
+    kind: config
+    level: core
+    prompt: "The pod is OOMKilled, but the Python process uses only 310 MB of its 1 GiB. Why?"
+    evidence:
+      - "volumes:"
+      - "  - name: scratch"
+      - "    emptyDir: { medium: Memory }"
+      - "resources:"
+      - "  limits: { memory: 1Gi }"
+      - "$ du -sh /scratch"
+      - "780M    /scratch"
+    options:
+      - { key: a, text: "Shared libraries are counted twice, so real use is double" }
+      - { key: b, text: "The node is low on memory and evicts the pod to free space" }
+      - { key: c, text: "The memory limit also covers the container image on disk" }
+      - { key: d, text: "Files in the memory-backed emptyDir count against the 1 GiB" }
+    answer: d
+    explanation: >-
+      medium: Memory makes /scratch a tmpfs, and files written there are charged to the
+      container's memory, so 780 MB of files plus 310 MB of process is over 1 GiB. An eviction
+      would say Evicted, not OOMKilled. Write scratch files to disk, or delete them when done and
+      set a sizeLimit.
+
+  - slug: memory-lru-cache-method
+    kind: diff
+    level: core
+    prompt: "Memory climbs with every request after this change. What keeps the objects alive?"
+    evidence:
+      - " class Quote:"
+      - "     def __init__(self, cart):"
+      - "         self.cart = cart"
+      - "+"
+      - "+    @functools.lru_cache(maxsize=None)"
+      - "+    def total(self):"
+      - "+        return sum(i.price * i.qty for i in self.cart.items)"
+      - "Quote objects created: one per request"
+    options:
+      - { key: a, text: "sum() builds a list of every item's price and keeps it" }
+      - { key: b, text: "The unbounded cache's keys hold every Quote and its cart" }
+      - { key: c, text: "Quote and cart form a cycle the garbage collector can't free" }
+    answer: b
+    explanation: >-
+      lru_cache on a method puts self in the cache key, and maxsize=None never evicts, so every
+      Quote, and the cart it points to, stays reachable forever. Python's collector does free
+      cycles, and sum() over a generator keeps nothing. Store the total with cached_property.
+
+  - slug: memory-regex-gil
+    kind: log
+    level: core
+    prompt: "While one import runs, its worker stops answering anything, even health checks. What does py-spy show?"
+    evidence:
+      - "gunicorn --worker-class gthread --threads 8 app:app"
+      - 'Thread 0x7F3A2C1E8740 (active+gil): "MainThread"'
+      - "    match (re/__init__.py:167)"
+      - "    is_valid_sku (catalog/validate.py:22)"
+      - "    import_rows (catalog/importer.py:88)"
+      - "validate.py:22  re.match(r'^([A-Z0-9]+-?)+$', sku)"
+      - "sku: 'SKU-7731ABCDEFGHJKLMNPQRSTUVWXYZ2049!'"
+      - "worker cpu: 100% of one core for 3 min"
+    options:
+      - { key: a, text: "A regex with nested repetition backtracks while holding the GIL" }
+      - { key: b, text: "The health check thread crashed, so checks get no answer" }
+      - { key: c, text: "The import waits on the database and ties up every thread" }
+      - { key: d, text: "The worker ran out of memory and is swapping to disk" }
+    answer: a
+    explanation: >-
+      The worker has 8 threads, but the stack is inside re.match with the GIL held, and
+      ([A-Z0-9]+-?)+ can split the long run of letters in exponentially many ways before the !
+      fails it. The match never lets go of the GIL, so the other 7 threads can't run. Rewrite
+      the pattern as ^[A-Z0-9]+(-[A-Z0-9]+)*$.
+
+  - slug: memory-lock-held-on-io
+    kind: log
+    level: core
+    prompt: "Requests pile up in the worker's thread pool, yet CPU is near 0%. What does py-spy show?"
+    evidence:
+      - 'Thread 0x7F2C5E7FB640 (idle): "ThreadPoolExecutor-0_3"'
+      - "    recv_into (ssl.py:1251)"
+      - "    get_token (auth/client.py:48)"
+      - 'Thread 0x7F2C5DFFA640 (idle): "ThreadPoolExecutor-0_4"'
+      - "    get_token (auth/client.py:44)"
+      - "(15 more threads idle at auth/client.py:44)"
+      - "auth/client.py:44      with _token_lock:"
+      - "auth/client.py:48          resp = session.post(TOKEN_URL)"
+    options:
+      - { key: a, text: "The pool is too small, so new requests wait for a free thread" }
+      - { key: b, text: "The token service is down, so every thread waits on its socket" }
+      - { key: c, text: "One thread holds a lock during a slow call; the rest wait on it" }
+      - { key: d, text: "The GIL stops the other threads while one reads the socket" }
+    answer: c
+    explanation: >-
+      Sixteen threads wait at line 44 for _token_lock while the one holding it waits on the
+      network at line 48. A socket read releases the GIL, and more threads would only queue at
+      the lock too. Fetch the token outside the lock, cache it until it expires, and add a timeout.
+
+  - slug: memory-gunicorn-timeout
+    kind: log
+    level: hard
+    prompt: "Gunicorn workers die and the log suggests memory. What actually killed them?"
+    evidence:
+      - "gunicorn --workers 4 --timeout 30 app:app"
+      - "[1] [CRITICAL] WORKER TIMEOUT (pid:42)"
+      - "[1] [ERROR] Worker (pid:42) was sent SIGKILL! Perhaps out of memory?"
+      - "[57] [INFO] Booting worker with pid: 57"
+      - "pid 42 last request: POST /reports/export, started 31 s earlier"
+      - "dmesg: no oom-killer lines; pod memory at 38% of its limit"
+    options:
+      - { key: a, text: "The kernel's OOM killer stopped them for using too much memory" }
+      - { key: b, text: "The master killed them for running past the 30 s timeout" }
+      - { key: c, text: "Kubernetes restarted the pod after a failed health check" }
+      - { key: d, text: "The export raised an exception that took the worker down" }
+    answer: b
+    explanation: >-
+      WORKER TIMEOUT comes first: the export ran past --timeout 30, so the gunicorn master killed
+      the worker itself. The memory hint is only gunicorn's guess for any SIGKILL, and there is no
+      oom-killer line. Move the export to a background job, or raise the timeout for it.
+
+  - slug: memory-huge-json
+    kind: graph
+    level: hard
+    prompt: "A worker is OOMKilled about once a day, always during an import. What uses the memory?"
+    evidence:
+      - "time      rss       request"
+      - "11:02:10  182 MB    GET  /products"
+      - "11:02:14  184 MB    POST /import  (content-length: 911,402,118)"
+      - "11:02:21  2.6 GB    POST /import"
+      - "11:02:26  3.9 GB    OOMKilled (limit 4Gi)"
+      - "between imports: rss flat at about 180 MB for 3 days"
+      - "handler: rows = json.loads(await request.body())"
+    options:
+      - { key: a, text: "A slow leak that adds up over the day until the 4 GiB limit" }
+      - { key: b, text: "The 4 GiB limit is too small for normal daily traffic" }
+      - { key: c, text: "json.loads turns the 900 MB body into far larger objects" }
+      - { key: d, text: "gzip compresses the response in memory before sending it" }
+    answer: c
+    explanation: >-
+      RSS is flat for days, so it isn't a leak; it jumps only while one 900 MB import is read and
+      parsed in one go. The raw body plus the dicts and strings json.loads builds take several
+      times the file size. Stream it with an incremental parser such as ijson, or cap the size.
+
+  - slug: memory-fragmentation
+    kind: graph
+    level: hard
+    prompt: "After each big batch, RSS stays at 2.3 GB though Python holds little. Is it a leak?"
+    evidence:
+      - "batch   rss after   tracemalloc current / peak"
+      - "1       2.3 GB      205 MB / 2.4 GB"
+      - "2       2.3 GB      211 MB / 2.4 GB"
+      - "3       2.4 GB      208 MB / 2.5 GB"
+      - "4       2.4 GB      206 MB / 2.5 GB"
+      - "between batches: rss flat, no growth"
+    options:
+      - { key: a, text: "No: freed memory is fragmented and not given back to the OS" }
+      - { key: b, text: "Yes: objects from each batch are never freed and pile up" }
+      - { key: c, text: "Yes: tracemalloc keeps a copy of every object it has traced" }
+      - { key: d, text: "No: the OS counts cached file pages in the process's RSS" }
+    answer: a
+    explanation: >-
+      Python's own allocations fall back to about 200 MB after each batch and RSS barely moves
+      across batches, so nothing leaks. The allocator keeps the freed, fragmented memory rather
+      than returning it to the OS. Run big batches in a short-lived process or recycle workers.
+
+  - slug: memory-cpu-count-workers
+    kind: config
+    level: hard
+    prompt: "On the new 32-core nodes, pods are OOMKilled as they start. Why?"
+    evidence:
+      - "# gunicorn.conf.py"
+      - "import multiprocessing"
+      - "workers = multiprocessing.cpu_count() * 2 + 1"
+      - "# deployment"
+      - 'limits: { cpu: "2", memory: 2Gi }'
+      - "each worker at start: about 85 MB"
+      - "old nodes: 8 cores, no restarts"
+    options:
+      - { key: a, text: "The CPU limit of 2 means 5 workers, so it must be a leak" }
+      - { key: b, text: "The new nodes have less memory, so the pods hit it sooner" }
+      - { key: c, text: "2 GiB is too small for the 5 workers a 2-CPU limit gives" }
+      - { key: d, text: "cpu_count() sees all 32 node cores, so 65 workers start" }
+    answer: d
+    explanation: >-
+      cpu_count() reports the node's CPUs, not the container's CPU limit, so gunicorn forks 65
+      workers at about 85 MB each, far past 2 GiB. On 8-core nodes it was 17 workers, which fit.
+      Set the worker count explicitly, for example from an env var matched to the CPU limit.

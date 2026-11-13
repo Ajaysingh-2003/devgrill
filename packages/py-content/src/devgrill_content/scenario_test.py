@@ -10,7 +10,7 @@ The reference fix runs the way a real attempt does (the SandboxLifecycle workflo
 With `--approaches`, each `approaches/*.yaml` then gets a fresh sandbox: break, apply its
 steps, verify, and compare with what it declares (ADR 015):
   full     every probe passes
-  partial  exactly `fails_probes` fail
+  partial  exactly `fails_probes` fail (plus, on some runs, any of `may_fail_probes`)
   fails    at least `fails_probes` fail (cheats always declare `fails`)
 A cheat's step may be refused by the sandbox (e.g. resetting statistics without being a
 superuser); that is recorded, and verify must still fail.
@@ -107,7 +107,7 @@ def judge(spec: ApproachSpec, failed: set[str]) -> bool:
         case "full":
             return not failed
         case "partial":
-            return failed == expected
+            return expected <= failed <= expected | set(spec.may_fail_probes)
         case _:
             return bool(failed) and expected <= failed
 
@@ -342,6 +342,8 @@ async def run_approach(
         out.ok = judge(spec, set(out.failed_probes))
         details = {r.key: r.detail for r in results if not r.passed}
         declared = spec.outcome + (f" {spec.fails_probes}" if spec.fails_probes else "")
+        if spec.may_fail_probes:
+            declared += f" (may also fail {spec.may_fail_probes})"
         refused = f"; refused {out.refused_steps}" if out.refused_steps else ""
         echo(
             f"  {'cheat' if spec.cheat else 'approach'} {spec.key}: "

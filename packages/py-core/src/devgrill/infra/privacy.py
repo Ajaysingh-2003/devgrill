@@ -32,6 +32,7 @@ from devgrill.infra.models import (
     LlmCall,
     NotificationSent,
     Profile,
+    QuickfireRun,
     Recording,
 )
 from devgrill.infra.objectstore import ObjectStore, ObjectStoreError
@@ -194,6 +195,8 @@ class Retention:
 
     #: A guest's attempts: once their token has expired, nobody can claim them.
     guest_attempts_days: int = 30
+    #: A guest's Quick Fire runs (ADR 026): the same, and they never count towards anything.
+    guest_runs_days: int = 30
     #: The investigation trail (the debrief's replay): whole months older than this go.
     attempt_events_days: int = 395
     #: Terminal recordings (the largest thing we store).
@@ -207,6 +210,7 @@ class Retention:
 @dataclass(slots=True)
 class Swept:
     guest_attempts: int = 0
+    guest_runs: int = 0
     event_partitions: list[str] = field(default_factory=list)
     recordings: int = 0
     notifications: int = 0
@@ -215,6 +219,7 @@ class Swept:
     def as_dict(self) -> dict[str, Any]:
         return {
             "guest_attempts": self.guest_attempts,
+            "guest_runs": self.guest_runs,
             "event_partitions": self.event_partitions,
             "recordings": self.recordings,
             "notifications": self.notifications,
@@ -268,6 +273,14 @@ async def sweep(
         ~Attempt.id.in_(select(Recording.attempt_id)),
     )
     swept.guest_attempts = rows_changed(await session.execute(delete(Attempt).where(guests)))
+    swept.guest_runs = rows_changed(
+        await session.execute(
+            delete(QuickfireRun).where(
+                QuickfireRun.user_id.is_(None),
+                QuickfireRun.started_at < before(policy.guest_runs_days),
+            )
+        )
+    )
     swept.notifications = rows_changed(
         await session.execute(
             delete(NotificationSent).where(

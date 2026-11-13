@@ -11,14 +11,15 @@ cards:
       - "evicted_keys/s     18 -> 2,410"
       - "keyspace_hits%     91 -> 58"
     options:
-      - { key: a, text: "Redis is down and clients fall back to the database" }
+      - { key: a, text: "Redis is down, so clients fall back to the database" }
       - { key: b, text: "The cache is full, so keys are evicted before reuse" }
-      - { key: c, text: "Keys are written with the wrong prefix" }
+      - { key: c, text: "Keys get a short lifetime, so they expire before anyone reuses them" }
     answer: b
     explanation: >-
       Memory sits at the limit and evictions climb as the hit rate drops: the working set no
-      longer fits. If Redis were down there would be no hit rate at all. More memory, shorter
-      lifetimes for cold keys or caching less fixes it.
+      longer fits. Keys that expire are not counted as evictions, and if Redis were down there
+      would be no hit rate at all. More memory, shorter lifetimes for cold keys or caching less
+      fixes it.
 
   - slug: caching-slow-keys-command
     kind: log
@@ -31,15 +32,16 @@ cards:
       - "3) id 810  duration 1,211,870 us  KEYS user:*"
       - "dbsize: 21,400,118"
     options:
-      - { key: a, text: "The network to Redis drops packets" }
-      - { key: b, text: "Redis is saving a snapshot to disk" }
+      - { key: a, text: "The network to Redis drops packets, so calls wait" }
+      - { key: b, text: "Redis pauses to fork a snapshot every few minutes" }
       - { key: c, text: "A job runs KEYS on 21 million keys, which blocks Redis" }
-      - { key: d, text: "Too many clients are connected" }
+      - { key: d, text: "Too many clients connect, so Redis queues calls" }
     answer: c
     explanation: >-
-      Redis runs commands one at a time, and KEYS walks the whole keyspace, so each call blocks
-      everyone for over a second. Use SCAN, which works in small batches, or keep an index of the
-      keys you need.
+      The slow log times each command inside Redis, so network trouble or a crowd of clients
+      would not show here, and it names KEYS, not a save. Redis runs commands one at a time, and
+      KEYS walks the whole keyspace, so each call blocks everyone for over a second. Use SCAN,
+      which works in small batches, or keep an index of the keys you need.
 
   - slug: caching-negative-caching
     kind: log
@@ -51,13 +53,13 @@ cards:
       - "db: SELECT 1 FROM products WHERE id = 7781  -> 1 row"
     options:
       - { key: a, text: 'The "not found" answer was cached for a whole day' }
-      - { key: b, text: "The database replica has not caught up" }
-      - { key: c, text: "The product id is wrong in the link" }
+      - { key: b, text: "The replica has not caught up, so the row is missing" }
+      - { key: c, text: "The link uses an old product id that was never created" }
     answer: a
     explanation: >-
       The miss was cached as NOT_FOUND with a 24-hour lifetime before the product existed, and
-      the database now has the row. Cache "not found" for a short time only, or clear that key
-      when the product is created.
+      the database now has row 7781, so neither lag nor a wrong id explains it. Cache "not found"
+      for a short time only, or clear that key when the product is created.
 
   - slug: caching-thundering-expiry
     kind: graph
@@ -71,14 +73,15 @@ cards:
       - "... 40,000 keys set within 2 s, all ttl 3600"
       - "db_reads/s at 10:00:01  4,800 (normal 120)"
     options:
-      - { key: a, text: "A cron job clears the cache every hour" }
-      - { key: b, text: "Keys were set together and all expire together" }
-      - { key: c, text: "The hourly backup slows the database" }
-      - { key: d, text: "Redis restarts on the hour" }
+      - { key: a, text: "The hourly backup locks tables, so each database read is slower" }
+      - { key: b, text: "They were set in the same 2 s with one lifetime, so they expire as one" }
+      - { key: c, text: "Random lifetimes happen to make many keys expire in one second" }
+      - { key: d, text: "All keys share a prefix, so they land on one overloaded shard" }
     answer: b
     explanation: >-
       Forty thousand keys written in the same two seconds with the same lifetime expire in the
-      same second, and every one of them is reloaded from the database at once. Adding a little
+      same second, and every one of them is reloaded from the database at once. The lifetimes are
+      all 3600, not random, and the spike is in read volume, not slow reads. Adding a little
       random jitter to each lifetime spreads the reloads out.
 
   - slug: caching-session-on-one-node
@@ -90,14 +93,14 @@ cards:
       - "SESSION_STORE=memory"
       - "LB_STICKY_SESSIONS=false"
     options:
-      - { key: a, text: "The session cookie has expired" }
-      - { key: b, text: "Each server keeps sessions in its own memory" }
-      - { key: c, text: "The load balancer is out of capacity" }
+      - { key: a, text: "The session cookie expires too soon, so users must log in again" }
+      - { key: b, text: "Each server keeps logins in its own memory, not a shared store" }
+      - { key: c, text: "Sticky sessions pin users to one server, which then drops them" }
     answer: b
     explanation: >-
-      With sessions in local memory and no sticky routing, the next request often lands on a
-      server that never saw the login. Store sessions somewhere shared, such as Redis, so any
-      server can read them.
+      With sessions in local memory and sticky routing off, the next request often lands on a
+      server that never saw the login. A short cookie would log people out on any server. Store
+      sessions somewhere shared, such as Redis, so any server can read them.
 
   - slug: caching-big-value
     kind: log
@@ -108,15 +111,15 @@ cards:
       - "  redis GET catalog:all    hit   38.2 MB   1,310 ms"
       - "  json decode                            560 ms"
     options:
-      - { key: a, text: "The cache misses and goes to the database" }
-      - { key: b, text: "Redis is out of memory" }
+      - { key: a, text: "The cache misses, so every request goes to the database" }
+      - { key: b, text: "Redis is out of memory, so it evicts the key before each read" }
       - { key: c, text: "One huge 38 MB value is fetched and decoded every time" }
-      - { key: d, text: "The JSON library has a bug" }
+      - { key: d, text: "The JSON decoder is slow and takes most of the request time" }
     answer: c
     explanation: >-
-      It is a hit, so the database isn't involved: the time goes into moving and decoding a 38 MB
-      value on every request. Cache smaller pieces (per page or per item) and fetch only what the
-      page needs.
+      It is a hit, so the database isn't involved and nothing was evicted, and decoding is only
+      560 of 1,920 ms. Most of the time goes into moving a 38 MB value on every request. Cache
+      smaller pieces (per page or per item) and fetch only what the page needs.
 
   - slug: caching-write-then-read-stale
     kind: diff
@@ -130,13 +133,14 @@ cards:
       - "+    db.save(user.id, address)"
     options:
       - { key: a, text: "A read between delete and save puts the old value back" }
-      - { key: b, text: "The cache key format changed" }
-      - { key: c, text: "Deleting a key in Redis is asynchronous" }
+      - { key: b, text: "The key format changed, so reads look up a new key" }
+      - { key: c, text: "Redis deletes keys lazily, so old values linger" }
     answer: a
     explanation: >-
-      The cache is now cleared before the database is updated. A request in that gap misses,
-      reads the old address from the database and caches it again. Update the database first,
-      then clear the cache.
+      Only the order changed: the key is the same, and DEL removes it at once. The cache is now
+      cleared before the database is updated, so a request in that gap misses, reads the old
+      address from the database and caches it again. Update the database first, then clear the
+      cache.
 
   - slug: caching-redis-connection-refused
     kind: log
@@ -148,11 +152,344 @@ cards:
       - "WARN cache unavailable, reading from database"
       - "  ConnectionRefusedError: [Errno 111] redis:6379"
     options:
-      - { key: a, text: "Redis is full and evicting keys" }
-      - { key: b, text: "The cache keys expire too fast" }
-      - { key: c, text: "Nothing is listening on Redis's port" }
+      - { key: a, text: "Redis is full, so it turns away new connections" }
+      - { key: b, text: "Keys expire too fast, so most reads miss" }
+      - { key: c, text: "Redis is down: nothing listens on port 6379" }
     answer: c
     explanation: >-
       "Connection refused" means the host answered but nothing accepts connections on 6379, so
-      Redis is down or restarting. The app falls back to the database, which is why pages are
-      slower rather than broken.
+      Redis is down or restarting. A full Redis still accepts the connection and replies with an
+      error. The app falls back to the database, which is why pages are slower rather than broken.
+
+  - slug: caching-ttl-in-seconds
+    kind: config
+    level: warmup
+    prompt: "Product edits take days to show on the site. What is wrong with the cache lifetime?"
+    evidence:
+      - "# product-api.env"
+      - "CACHE_TTL=300000    # meant as 5 minutes"
+      - "# cache.py"
+      - "r.set(key, value, ex=settings.CACHE_TTL)"
+      - "$ redis-cli TTL product:7"
+      - "(integer) 296114"
+    options:
+      - { key: a, text: "Redis ignores ex= on this version, so keys never expire" }
+      - { key: b, text: "ex= takes seconds, so 300000 is about three and a half days" }
+      - { key: c, text: "Writes fail silently, so a copy from last week is still served" }
+    answer: b
+    explanation: >-
+      TTL shows 296,114 seconds left, so the lifetime is applied, just in seconds: 300000 is over
+      83 hours. If Redis ignored it, TTL would return -1, and the key was written about an hour
+      ago. Set CACHE_TTL=300, or pass px= if the value is meant in milliseconds.
+
+  - slug: caching-cdn-personal-page
+    kind: log
+    level: warmup
+    prompt: "Some users see another person's name on their account page. What do the headers show?"
+    evidence:
+      - "$ curl -sI https://shop.example/account"
+      - "HTTP/2 200"
+      - "content-type: text/html; charset=utf-8"
+      - "cache-control: public, max-age=300"
+      - "age: 187"
+      - "x-cache: HIT"
+    options:
+      - { key: a, text: "The CDN caches the personal page and hands it to everyone" }
+      - { key: b, text: "Two users got the same session cookie, so the app mixed them up" }
+      - { key: c, text: "The browser shows its own stored copy from an earlier login" }
+    answer: a
+    explanation: >-
+      public with max-age=300 lets the CDN keep the page, and x-cache HIT with age 187 shows this
+      copy came from the CDN, not the app or the browser, so no session mix-up is needed to
+      explain it. Send Cache-Control: private, no-store on personal pages and purge the CDN.
+
+  - slug: caching-tracking-params-in-key
+    kind: log
+    level: warmup
+    prompt: "After the email campaign went out, the page cache stopped helping. What do the keys show?"
+    evidence:
+      - "$ redis-cli MONITOR"
+      - '1794538801.120311 [0 10.0.4.2:51122] "GET" "page:/products/12?cid=a81f"'
+      - '1794538801.124580 [0 10.0.4.3:40218] "GET" "page:/products/12?cid=77c0"'
+      - '1794538801.131022 [0 10.0.4.2:51124] "GET" "page:/products/12?cid=e5d9"'
+      - '1794538801.133907 [0 10.0.4.4:38810] "GET" "page:/products/12?cid=19b2"'
+      - "$ redis-cli INFO stats | grep keyspace_"
+      - "keyspace_hits:3120"
+      - "keyspace_misses:96880"
+    options:
+      - { key: a, text: "Redis is full and evicts each page before it can be read again" }
+      - { key: b, text: "Pages expire within seconds, so each request has to rebuild" }
+      - { key: c, text: "Each tracking id in the link makes a new key for the same page" }
+    answer: c
+    explanation: >-
+      Every request for product 12 uses a different key because the campaign's cid parameter is
+      part of it, so no copy is ever read twice. Eviction or a short lifetime would still show
+      repeated keys. Build the key only from the parameters that change the page.
+
+  - slug: caching-lru-cache-no-expiry
+    kind: diff
+    level: warmup
+    prompt: "Finance changed a tax rate an hour ago, but checkout still uses the old one. Why?"
+    evidence:
+      - "--- a/pricing.py"
+      - "+++ b/pricing.py"
+      - "@@ -1,2 +1,5 @@"
+      - "+from functools import lru_cache"
+      - "+"
+      - "+@lru_cache(maxsize=None)"
+      - " def get_tax_rate(region):"
+      - "     return db.tax_rate_for(region)"
+    options:
+      - { key: a, text: "Redis still holds the old rate until its lifetime ends" }
+      - { key: b, text: "Each worker keeps the first rate it read, with no expiry" }
+      - { key: c, text: "The rate change was never committed to the database" }
+    answer: b
+    explanation: >-
+      lru_cache keeps results in each worker's memory for as long as the process runs. It has no
+      lifetime and nothing clears it, and Redis isn't involved at all. Use a cache with a short
+      lifetime, or clear it when a rate changes.
+
+  - slug: caching-sliding-expiry
+    kind: diff
+    level: core
+    prompt: "Bestsellers still show yesterday's price, but quiet products update. What did this change do?"
+    evidence:
+      - " def get_price(pid):"
+      - '     key = f"price:{pid}"'
+      - "     cached = cache.get(key)"
+      - "     if cached is not None:"
+      - "+        cache.expire(key, 300)"
+      - "         return cached"
+      - "     price = db.price_for(pid)"
+      - "     cache.set(key, price, ex=300)"
+      - "     return price"
+    options:
+      - { key: a, text: "Each read resets the 5-minute lifetime, so busy keys never expire" }
+      - { key: b, text: "The price job writes new prices under a key that reads never use" }
+      - { key: c, text: "expire() deletes the key, so every read misses and hits the database" }
+    answer: a
+    explanation: >-
+      Prices here refresh only when the key expires. EXPIRE on every hit pushes that out by another
+      5 minutes, so a product read more often than that keeps its old price, while quiet ones
+      expire. A wrong key would break quiet products too, and misses would load fresh prices. Drop
+      the reset, and delete the key when a price changes.
+
+  - slug: caching-one-key-stampede
+    kind: graph
+    level: core
+    prompt: "At 12:00 the home page key expired and the database maxed out. What happened?"
+    evidence:
+      - "12:00:00  home:feed expired (ttl 600)"
+      - "12:00:00-12:00:03  misses on home:feed     1,480"
+      - "12:00:03  feed queries running at once     212"
+      - "db cpu            35% -> 100%"
+      - "feed query time   0.4 s -> 11 s"
+      - "12:00:14  home:feed written again"
+    options:
+      - { key: a, text: "Hundreds of requests missed and rebuilt the one key at once" }
+      - { key: b, text: "The feed query lacks an index, so each run scans the table" }
+      - { key: c, text: "Many keys set at the same time all expired at 12:00" }
+      - { key: d, text: "Redis ran out of memory and evicted the feed key early" }
+    answer: a
+    explanation: >-
+      One key expired on its lifetime and 1,480 misses arrived before it was rebuilt, so 212
+      copies of the same query ran together. That, not a missing index, is why a 0.4 s query took
+      11 s. Let one request rebuild it behind a lock (SET NX) while others serve the old copy, or
+      refresh it early.
+
+  - slug: caching-version-skew
+    kind: log
+    level: core
+    prompt: "Errors began halfway through a deploy, and only old pods report them. What is the cause?"
+    evidence:
+      - "deploy product-api v41 -> v42   3 of 8 pods updated"
+      - "ERROR pod=api-v41-7c9 cache read product:88"
+      - "  ValidationError: 1 validation error for Product"
+      - "  price"
+      - "    Field required [type=missing, input_value={...}, input_type=dict]"
+      - "errors by version   v41: 2,310   v42: 0"
+      - "v42 change: Product.price renamed to unit_price"
+      - "v42 model: unit_price also accepts the old name price (alias)"
+    options:
+      - { key: a, text: "v42's new query is slow, so v41 pods time out on the database" }
+      - { key: b, text: "Redis restarted in the deploy and lost the product keys" }
+      - { key: c, text: "v42 writes cached products in a shape v41 cannot read" }
+      - { key: d, text: "An old v41 bug saves some products to the cache without price" }
+    answer: c
+    explanation: >-
+      New pods cache products with unit_price; old pods read those keys and fail because price is
+      missing. The errors only began with the deploy, and v42 reads both names, so it has none.
+      Put a version in the cache key (product:v42:88), or ship readers that accept both names
+      before changing what is written.
+
+  - slug: caching-client-pool-limit
+    kind: log
+    level: core
+    prompt: "Cache calls fail under load, yet Redis is almost idle. Which limit was hit?"
+    evidence:
+      - "ERROR cache get product:12 failed: Too many connections"
+      - "ERROR cache get product:40 failed: Too many connections"
+      - "# product-api: 4 workers, redis pool max_connections=10"
+      - "$ redis-cli INFO clients | grep connected"
+      - "connected_clients:41"
+      - "$ redis-cli CONFIG GET maxclients"
+      - '1) "maxclients"'
+      - '2) "10000"'
+    options:
+      - { key: a, text: "Redis hit its maxclients limit and refuses new clients" }
+      - { key: b, text: "Redis answers too slowly, so calls time out under load" }
+      - { key: c, text: "The network to Redis is saturated, so packets are dropped" }
+      - { key: d, text: "Each worker's client pool of 10 connections is used up" }
+    answer: d
+    explanation: >-
+      41 is 4 workers times a pool of 10, plus this redis-cli, far below Redis's 10,000, and Redis
+      itself would say "max number of clients reached". The client raises "Too many connections"
+      when its own pool is full. Raise the pool size or use a blocking pool with a short wait, and
+      check connections are returned.
+
+  - slug: caching-read-replica-lag
+    kind: config
+    level: core
+    prompt: "Right after adding an item, the cart sometimes shows without it. Why?"
+    evidence:
+      - "# product-api.env"
+      - "REDIS_WRITE_URL=redis://cache-primary:6379"
+      - "REDIS_READ_URL=redis://cache-replica:6379"
+      - "$ redis-cli -h cache-primary INFO replication"
+      - "role:master"
+      - "connected_slaves:1"
+      - "slave0:ip=10.0.3.7,port=6379,state=online,offset=911880102,lag=3"
+      - "master_repl_offset:918204411"
+    options:
+      - { key: a, text: "The cart key expired between the write and the read" }
+      - { key: b, text: "Reads go to a replica that is behind the primary" }
+      - { key: c, text: "The write to the primary failed without an error" }
+      - { key: d, text: "The replica is disconnected and serving old data" }
+    answer: b
+    explanation: >-
+      Writes go to the primary and reads to the replica, which is about 6 MB of changes behind
+      (offset 911,880,102 against 918,204,411). It is online, just behind, so a read straight after
+      a write can miss it. Read a user's own recent writes from the primary.
+
+  - slug: caching-no-socket-timeout
+    kind: config
+    level: core
+    prompt: "After a Redis failover, the API stopped answering for minutes. What made it hang?"
+    evidence:
+      - "# cache.py (no socket_timeout set)"
+      - 'pool = redis.ConnectionPool(host="cache", port=6379)'
+      - "# product-api: 4 workers x 8 threads"
+      - "14:02:10  cache-a lost power"
+      - "14:02:25  cache-b promoted to primary"
+      - "14:09     threads blocked reading from cache-a   32 of 32"
+      - "14:09     requests answered since 14:02          0"
+    options:
+      - { key: a, text: "No timeout, so reads hang until the kernel gives up, about 15 minutes" }
+      - { key: b, text: "cache-b is still loading its data from disk, so it rejects reads" }
+      - { key: c, text: "Cache misses after failover overload the database, so it stalls" }
+      - { key: d, text: "The failover never finished, so clients have no primary to use" }
+    answer: a
+    explanation: >-
+      A node that loses power never closes its connections, and redis-py sets no socket timeout by
+      default, so a read waits until the kernel gives up retrying, about 15 minutes on Linux. All
+      32 threads sit on reads to cache-a, though cache-b took over at 14:02:25. Set socket_timeout
+      and socket_connect_timeout (say 0.2 s) and fall back to the database.
+
+  - slug: caching-hot-key-one-shard
+    kind: graph
+    level: hard
+    prompt: "We added a fourth shard and rebalanced, but one shard is still at 99% CPU. Why?"
+    evidence:
+      - "shard   slots          cpu   ops/s"
+      - "s1      0-4095         99%   174k"
+      - "s2      4096-8191      21%   38k"
+      - "s3      8192-12287     19%   35k"
+      - "s4      12288-16383    18%   33k"
+      - "> CLUSTER KEYSLOT product:913"
+      - "(integer) 3937"
+      - "reads of product:913   141k/s"
+    options:
+      - { key: a, text: "Clients are not cluster-aware and send everything to one node" }
+      - { key: b, text: "The slots are still uneven, so s1 holds more keys than the rest" }
+      - { key: c, text: "s1 has less memory, so it evicts and reloads keys all the time" }
+      - { key: d, text: "One key takes most reads, and a key always lives on one shard" }
+    answer: d
+    explanation: >-
+      Each shard owns 4,096 slots, so the split is even, and the other shards get traffic, so
+      clients are cluster-aware. But product:913 alone takes 141k reads/s and its slot is on s1; no
+      rebalance can split one key. Cache it in each app process for a second or two, or read it from
+      replicas.
+
+  - slug: caching-set-on-write-race
+    kind: diff
+    level: hard
+    prompt: "Since this change, cached stock sometimes disagrees with the database until it expires. Why?"
+    evidence:
+      - " def set_stock(pid, qty):"
+      - "     db.update_stock(pid, qty)"
+      - '-    cache.delete(f"stock:{pid}")'
+      - '+    cache.set(f"stock:{pid}", qty, ex=3600)'
+      - "stock:88   cache qty=5   db qty=4"
+      - "updates to 88:  qty=5 at 10:01:07.112, qty=4 at 10:01:07.115"
+    options:
+      - { key: a, text: "Redis ran the two SETs out of order because they came 3 ms apart" }
+      - { key: b, text: "The cache was filled from a replica that had not caught up yet" }
+      - { key: c, text: "Two updates can reach the cache in the reverse order to the database" }
+      - { key: d, text: "The 3600 s lifetime is too long, so stock stays cached after a sale" }
+    answer: c
+    explanation: >-
+      Each worker saves, then sets its own qty, never read from a replica. If the later update's
+      SET arrives first, the older qty=5 overwrites it; Redis ran both in the order they arrived.
+      Deleting the key, as before, avoids this: the next read loads the latest row. A shorter
+      lifetime only shortens the damage.
+
+  - slug: caching-memory-fragmentation
+    kind: graph
+    level: hard
+    prompt: "The Redis host is at 94% memory, but the data is only 2 GB. What is using the rest?"
+    evidence:
+      - "# Memory"
+      - "used_memory_human:2.10G"
+      - "used_memory_rss_human:5.62G"
+      - "used_memory_peak_human:4.85G"
+      - "maxmemory_human:5.00G"
+      - "mem_fragmentation_ratio:2.68"
+      - "# Persistence"
+      - "rdb_bgsave_in_progress:0"
+    options:
+      - { key: a, text: "A background save forked Redis, and the copy doubled its memory" }
+      - { key: b, text: "Freed memory is fragmented and was never returned to the system" }
+      - { key: c, text: "The dataset grew past maxmemory, and Redis can't evict fast enough" }
+      - { key: d, text: "Client output buffers for slow readers hold the other 3.5 GB" }
+    answer: b
+    explanation: >-
+      RSS is 5.62G while Redis holds 2.10G, a ratio of 2.68: after the 4.85G peak, freed memory
+      stayed with the process in half-empty pages. The data is under maxmemory, no save is
+      running, and client buffers already count in used_memory. Turn on activedefrag, or fail
+      over to a fresh replica.
+
+  - slug: caching-big-key-delete
+    kind: log
+    level: hard
+    prompt: "At 03:00 Redis stopped answering for 2 seconds and API calls timed out. What does the slow log show?"
+    evidence:
+      - "> SLOWLOG GET 1"
+      - "1) 1) (integer) 3307"
+      - "   2) (integer) 1794538801"
+      - "   3) (integer) 2104331"
+      - '   4) 1) "DEL"'
+      - '      2) "leaderboard:2026-10"'
+      - '   5) "10.0.4.9:50112"'
+      - '   6) "cleanup-job"'
+      - "used_memory   9.8G -> 6.1G at 03:00:03"
+    options:
+      - { key: a, text: "Many keys expired at 03:00, and Redis paused to free them all" }
+      - { key: b, text: "Redis forked to save a snapshot, and the fork paused it for 2 s" }
+      - { key: c, text: "The cleanup job ran KEYS to find old leaderboards, blocking Redis" }
+      - { key: d, text: "Deleting one huge key freed 3.7 GB in a single blocking call" }
+    answer: d
+    explanation: >-
+      The slow log's third field is run time in microseconds: one DEL of a 3.7 GB leaderboard took
+      2.1 s, and Redis serves nothing else meanwhile. Expiry, a snapshot or a KEYS scan would not
+      appear as a DEL from cleanup-job. Use UNLINK, which frees memory in the background, or set
+      lazyfree-lazy-user-del yes.

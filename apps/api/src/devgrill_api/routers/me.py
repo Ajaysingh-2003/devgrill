@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
@@ -14,7 +15,7 @@ from devgrill.domain.streaks import DEFAULT_TIMEZONE
 from devgrill.infra import privacy
 from devgrill.infra.mail import verify_pause_token
 from devgrill.infra.models import Profile
-from devgrill.infra.repositories import catalog, profiles, progress
+from devgrill.infra.repositories import catalog, profiles, progress, quickfire
 from devgrill_api import pagination
 from devgrill_api.auth import guest
 from devgrill_api.deps import OptionalUser, SessionDep, SettingsDep, User, guest_ttl
@@ -33,6 +34,7 @@ from devgrill_api.schemas import (
     MePatch,
     Prefs,
     PublicProfile,
+    QuickfireBestOut,
     RatingPoint,
     StreakOut,
     TopicProgress,
@@ -330,4 +332,14 @@ async def public_profile(
         created_at=profile.created_at,
         resolved=await progress.resolved_count(session, profile.user_id),
         ratings=await _ratings(session, profile.user_id),
+        quickfire=await _quickfire_best(session, profile.user_id),
+    )
+
+
+async def _quickfire_best(session: Any, user_id: uuid.UUID) -> QuickfireBestOut | None:
+    mine = await quickfire.player_rating(session, user_id)
+    if mine is None or mine.runs == 0:
+        return None
+    return QuickfireBestOut(
+        rating=round(mine.rating), runs=mine.runs, best_3m=mine.best_3m, best_5m=mine.best_5m
     )

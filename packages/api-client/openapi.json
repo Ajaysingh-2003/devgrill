@@ -4489,6 +4489,16 @@
             "title": "Handle",
             "type": "string"
           },
+          "quickfire": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickfireBestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ratings": {
             "items": {
               "$ref": "#/components/schemas/TrackRating"
@@ -4643,6 +4653,35 @@
         "title": "QuickfireAnswerOut",
         "type": "object"
       },
+      "QuickfireBestOut": {
+        "description": "Quick Fire on a profile: the rating and the best scores (ADR 026).",
+        "properties": {
+          "best_3m": {
+            "title": "Best 3M",
+            "type": "integer"
+          },
+          "best_5m": {
+            "title": "Best 5M",
+            "type": "integer"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "number"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating",
+          "runs",
+          "best_3m",
+          "best_5m"
+        ],
+        "title": "QuickfireBestOut",
+        "type": "object"
+      },
       "QuickfireCardOut": {
         "description": "A card as the player sees it: never the answer.",
         "properties": {
@@ -4719,6 +4758,48 @@
         "title": "QuickfireKind",
         "type": "string"
       },
+      "QuickfireMissOut": {
+        "description": "A card answered wrong, to learn from on the results screen.",
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "explanation_md": {
+            "title": "Explanation Md",
+            "type": "string"
+          },
+          "picked": {
+            "title": "Picked",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "track_title": {
+            "title": "Track Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "track_title",
+          "prompt",
+          "evidence",
+          "picked",
+          "answer",
+          "explanation_md"
+        ],
+        "title": "QuickfireMissOut",
+        "type": "object"
+      },
       "QuickfireOptionOut": {
         "properties": {
           "key": {
@@ -4735,6 +4816,460 @@
           "text"
         ],
         "title": "QuickfireOptionOut",
+        "type": "object"
+      },
+      "QuickfireRecentOut": {
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "enum": [
+              "3m",
+              "5m"
+            ],
+            "title": "Length",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "track_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Title"
+          }
+        },
+        "required": [
+          "id",
+          "length",
+          "track_title",
+          "right",
+          "points",
+          "finished_at"
+        ],
+        "title": "QuickfireRecentOut",
+        "type": "object"
+      },
+      "QuickfireRunAnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "a",
+              "b",
+              "c",
+              "d"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "position": {
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "choice"
+        ],
+        "title": "QuickfireRunAnswerIn",
+        "type": "object"
+      },
+      "QuickfireRunAnswerOut": {
+        "properties": {
+          "earned": {
+            "title": "Earned",
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/QuickfireAnswerOut"
+          },
+          "run": {
+            "$ref": "#/components/schemas/QuickfireRunOut"
+          }
+        },
+        "required": [
+          "result",
+          "earned",
+          "run"
+        ],
+        "title": "QuickfireRunAnswerOut",
+        "type": "object"
+      },
+      "QuickfireRunIn": {
+        "additionalProperties": false,
+        "description": "Start a run: 3 or 5 minutes, on one track or all of them (ADR 026).",
+        "properties": {
+          "length": {
+            "default": "3m",
+            "enum": [
+              "3m",
+              "5m"
+            ],
+            "title": "Length",
+            "type": "string"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track"
+          }
+        },
+        "title": "QuickfireRunIn",
+        "type": "object"
+      },
+      "QuickfireRunOut": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickfireServedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "enum": [
+              "3m",
+              "5m"
+            ],
+            "title": "Length",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "server_now": {
+            "format": "date-time",
+            "title": "Server Now",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          },
+          "strikes_left": {
+            "title": "Strikes Left",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickfireSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "track_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Slug"
+          },
+          "track_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Title"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "length",
+          "track_slug",
+          "track_title",
+          "started_at",
+          "ends_at",
+          "server_now",
+          "right",
+          "wrong",
+          "strikes_left",
+          "streak",
+          "points",
+          "current",
+          "finished"
+        ],
+        "title": "QuickfireRunOut",
+        "type": "object"
+      },
+      "QuickfireServedOut": {
+        "description": "The card to answer now, and its place in the run (send it back with the answer).",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/QuickfireCardOut"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "card"
+        ],
+        "title": "QuickfireServedOut",
+        "type": "object"
+      },
+      "QuickfireShareOut": {
+        "description": "A finished run for its share card: score only, never who played or which cards.",
+        "properties": {
+          "best_streak": {
+            "title": "Best Streak",
+            "type": "integer"
+          },
+          "length": {
+            "enum": [
+              "3m",
+              "5m"
+            ],
+            "title": "Length",
+            "type": "string"
+          },
+          "played_on": {
+            "format": "date",
+            "title": "Played On",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "track_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Title"
+          }
+        },
+        "required": [
+          "length",
+          "track_title",
+          "right",
+          "points",
+          "best_streak",
+          "played_on"
+        ],
+        "title": "QuickfireShareOut",
+        "type": "object"
+      },
+      "QuickfireStatsOut": {
+        "description": "A player's Quick Fire rating, personal bests and recent runs.",
+        "properties": {
+          "best_3m": {
+            "title": "Best 3M",
+            "type": "integer"
+          },
+          "best_5m": {
+            "title": "Best 5M",
+            "type": "integer"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "rd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rd"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/QuickfireRecentOut"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating",
+          "rd",
+          "runs",
+          "best_3m",
+          "best_5m",
+          "recent"
+        ],
+        "title": "QuickfireStatsOut",
+        "type": "object"
+      },
+      "QuickfireSummaryOut": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "best_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Before"
+          },
+          "best_streak": {
+            "title": "Best Streak",
+            "type": "integer"
+          },
+          "end_reason": {
+            "enum": [
+              "time",
+              "strikes",
+              "deck",
+              "replaced"
+            ],
+            "title": "End Reason",
+            "type": "string"
+          },
+          "missed": {
+            "items": {
+              "$ref": "#/components/schemas/QuickfireMissOut"
+            },
+            "title": "Missed",
+            "type": "array"
+          },
+          "personal_best": {
+            "default": false,
+            "title": "Personal Best",
+            "type": "boolean"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "rating_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating After"
+          },
+          "rating_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Before"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered",
+          "right",
+          "points",
+          "best_streak",
+          "end_reason"
+        ],
+        "title": "QuickfireSummaryOut",
         "type": "object"
       },
       "Quota": {
@@ -17118,6 +17653,137 @@
         ]
       }
     },
+    "/v1/me/quickfire": {
+      "get": {
+        "description": "The player's Quick Fire rating (None before their first finished run), bests and recent\nruns. Any run left open is finished first, so the numbers are current.",
+        "operationId": "my_quickfire",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickfireStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (e.g. an invalid cursor)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Signed in, but not allowed."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict (e.g. a request with this Idempotency-Key is still running)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is invalid; see `errors`."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Rate limited; see Retry-After."
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Temporarily unavailable."
+          }
+        },
+        "summary": "My Quickfire",
+        "tags": [
+          "quickfire",
+          "me"
+        ]
+      }
+    },
     "/v1/me/ratings": {
       "get": {
         "description": "Per-track Glicko-2 rating with recent history (tracks played at least once).",
@@ -17773,7 +18439,7 @@
     },
     "/v1/quickfire/cards/{card_id}/answer": {
       "post": {
-        "description": "Whether `choice` is right, with the answer and why. A signed-in answer counts as the\nday's activity for the streak (any Quick Fire play does, PLAN §8.5).",
+        "description": "Check one card outside a run (the onboarding calibration), with the answer and why.\n\nIt reveals the answer, so it refuses while any run is waiting on that card: otherwise it\nwould answer a run's card for you.",
         "operationId": "answer_card",
         "parameters": [
           {
@@ -17921,48 +18587,60 @@
         ]
       }
     },
-    "/v1/quickfire/deck": {
-      "get": {
-        "description": "Random cards for a run, from one track or all of them. Answers are checked one by one.",
-        "operationId": "quickfire_deck",
+    "/v1/quickfire/runs": {
+      "post": {
+        "description": "Start a run (signed in, or with a guest token): the clock starts now, and the first card\ncomes back. A run still open is finished first (\"replaced\" if its time hadn't run out).",
+        "operationId": "start_run",
         "parameters": [
           {
-            "in": "query",
-            "name": "track",
+            "in": "header",
+            "name": "authorization",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 64,
-                  "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Track"
+              "title": "Authorization"
             }
           },
           {
-            "in": "query",
-            "name": "limit",
+            "in": "header",
+            "name": "x-guest-token",
             "required": false,
             "schema": {
-              "default": 20,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Guest-Token"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickfireRunIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuickfireDeck"
+                  "$ref": "#/components/schemas/QuickfireRunOut"
                 }
               }
             },
@@ -18059,7 +18737,329 @@
             "description": "Temporarily unavailable."
           }
         },
-        "summary": "Quickfire Deck",
+        "summary": "Start Run",
+        "tags": [
+          "quickfire"
+        ]
+      }
+    },
+    "/v1/quickfire/runs/{run_id}": {
+      "get": {
+        "description": "A run as it stands: the card to answer, or the results once it's over (a refresh\nresumes it; the clock kept running).",
+        "operationId": "get_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-guest-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Guest-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickfireRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (e.g. an invalid cursor)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Signed in, but not allowed."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict (e.g. a request with this Idempotency-Key is still running)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is invalid; see `errors`."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Rate limited; see Retry-After."
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Temporarily unavailable."
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "quickfire"
+        ]
+      }
+    },
+    "/v1/quickfire/runs/{run_id}/answers": {
+      "post": {
+        "description": "Answer the card at `position`. Comes back with whether it was right and why, the points\nit earned, and the run: the next card, or the results. Sending the same answer again (a\nretry) returns the same result; an answer after the clock runs out is a 409 `run_over`.",
+        "operationId": "answer_in_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-guest-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Guest-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickfireRunAnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickfireRunAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (e.g. an invalid cursor)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Signed in, but not allowed."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict (e.g. a request with this Idempotency-Key is still running)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is invalid; see `errors`."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Rate limited; see Retry-After."
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Temporarily unavailable."
+          }
+        },
+        "summary": "Answer In Run",
         "tags": [
           "quickfire"
         ]
@@ -18735,6 +19735,131 @@
         "tags": [
           "attempts",
           "catalog"
+        ]
+      }
+    },
+    "/v1/share/quickfire/{run_id}": {
+      "get": {
+        "description": "A finished run's score for its share card: public to anyone with the link (the run id\nis unguessable). Nothing about who played or which cards came up.",
+        "operationId": "share_quickfire",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickfireShareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (e.g. an invalid cursor)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Signed in, but not allowed."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict (e.g. a request with this Idempotency-Key is still running)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is invalid; see `errors`."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Rate limited; see Retry-After."
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Temporarily unavailable."
+          }
+        },
+        "summary": "Share Quickfire",
+        "tags": [
+          "quickfire",
+          "share"
         ]
       }
     },

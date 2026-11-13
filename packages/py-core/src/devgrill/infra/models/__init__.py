@@ -50,6 +50,7 @@ from devgrill.infra.models.progression import (
     SkillRating,
     Streak,
 )
+from devgrill.infra.models.quickfire import QuickfireRating, QuickfireRun, QuickfireRunCard
 
 __all__ = [
     "ActivityDay",
@@ -81,6 +82,9 @@ __all__ = [
     "ProbeResult",
     "Profile",
     "QuickfireCard",
+    "QuickfireRating",
+    "QuickfireRun",
+    "QuickfireRunCard",
     "RatingHistory",
     "Recording",
     "Rubric",

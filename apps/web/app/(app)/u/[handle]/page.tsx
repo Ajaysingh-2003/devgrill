@@ -344,6 +344,19 @@ function Ratings({ profile, isMe }: { profile: PublicProfile; isMe: boolean }) {
           {isMe ? "Solve your first drill to get a rating in that track." : "No rated drills yet."}
         </p>
       )}
+      {profile.quickfire ? (
+        <div className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4">
+          <span className="text-label text-fg-muted">Quick Fire</span>
+          <span className="font-mono text-stat font-semibold text-fg tabular-nums">
+            {Math.round(profile.quickfire.rating)}
+          </span>
+          <span className="text-caption text-fg-subtle">
+            {profile.quickfire.runs === 1 ? "1 run" : `${profile.quickfire.runs} runs`}
+            {profile.quickfire.best_3m ? `, best 3-minute run ${profile.quickfire.best_3m} points` : ""}
+            {profile.quickfire.best_5m ? `, best 5-minute run ${profile.quickfire.best_5m} points` : ""}
+          </span>
+        </div>
+      ) : null}
     </section>
   );
 }

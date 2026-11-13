@@ -2536,6 +2536,7 @@ export type PublicProfile = {
      * Handle
      */
     handle: string;
+    quickfire?: QuickfireBestOut | null;
     /**
      * Ratings
      */
@@ -2615,6 +2616,30 @@ export type QuickfireAnswerOut = {
 };
 
 /**
+ * QuickfireBestOut
+ *
+ * Quick Fire on a profile: the rating and the best scores (ADR 026).
+ */
+export type QuickfireBestOut = {
+    /**
+     * Best 3M
+     */
+    best_3m: number;
+    /**
+     * Best 5M
+     */
+    best_5m: number;
+    /**
+     * Rating
+     */
+    rating: number;
+    /**
+     * Runs
+     */
+    runs: number;
+};
+
+/**
  * QuickfireCardOut
  *
  * A card as the player sees it: never the answer.
@@ -2663,6 +2688,38 @@ export type QuickfireDeck = {
 export type QuickfireKind = 'log' | 'graph' | 'diff' | 'config';
 
 /**
+ * QuickfireMissOut
+ *
+ * A card answered wrong, to learn from on the results screen.
+ */
+export type QuickfireMissOut = {
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Evidence
+     */
+    evidence: Array<string>;
+    /**
+     * Explanation Md
+     */
+    explanation_md: string;
+    /**
+     * Picked
+     */
+    picked: string;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Track Title
+     */
+    track_title: string;
+};
+
+/**
  * QuickfireOptionOut
  */
 export type QuickfireOptionOut = {
@@ -2674,6 +2731,261 @@ export type QuickfireOptionOut = {
      * Text
      */
     text: string;
+};
+
+/**
+ * QuickfireRecentOut
+ */
+export type QuickfireRecentOut = {
+    /**
+     * Finished At
+     */
+    finished_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Length
+     */
+    length: '3m' | '5m';
+    /**
+     * Points
+     */
+    points: number;
+    /**
+     * Right
+     */
+    right: number;
+    /**
+     * Track Title
+     */
+    track_title: string | null;
+};
+
+/**
+ * QuickfireRunAnswerIn
+ */
+export type QuickfireRunAnswerIn = {
+    /**
+     * Choice
+     */
+    choice: 'a' | 'b' | 'c' | 'd';
+    /**
+     * Position
+     */
+    position: number;
+};
+
+/**
+ * QuickfireRunAnswerOut
+ */
+export type QuickfireRunAnswerOut = {
+    /**
+     * Earned
+     */
+    earned: number;
+    result: QuickfireAnswerOut;
+    run: QuickfireRunOut;
+};
+
+/**
+ * QuickfireRunIn
+ *
+ * Start a run: 3 or 5 minutes, on one track or all of them (ADR 026).
+ */
+export type QuickfireRunIn = {
+    /**
+     * Length
+     */
+    length?: '3m' | '5m';
+    /**
+     * Track
+     */
+    track?: string | null;
+};
+
+/**
+ * QuickfireRunOut
+ */
+export type QuickfireRunOut = {
+    current: QuickfireServedOut | null;
+    /**
+     * Ends At
+     */
+    ends_at: string;
+    /**
+     * Finished
+     */
+    finished: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Length
+     */
+    length: '3m' | '5m';
+    /**
+     * Points
+     */
+    points: number;
+    /**
+     * Right
+     */
+    right: number;
+    /**
+     * Server Now
+     */
+    server_now: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Streak
+     */
+    streak: number;
+    /**
+     * Strikes Left
+     */
+    strikes_left: number;
+    summary?: QuickfireSummaryOut | null;
+    /**
+     * Track Slug
+     */
+    track_slug: string | null;
+    /**
+     * Track Title
+     */
+    track_title: string | null;
+    /**
+     * Wrong
+     */
+    wrong: number;
+};
+
+/**
+ * QuickfireServedOut
+ *
+ * The card to answer now, and its place in the run (send it back with the answer).
+ */
+export type QuickfireServedOut = {
+    card: QuickfireCardOut;
+    /**
+     * Position
+     */
+    position: number;
+};
+
+/**
+ * QuickfireShareOut
+ *
+ * A finished run for its share card: score only, never who played or which cards.
+ */
+export type QuickfireShareOut = {
+    /**
+     * Best Streak
+     */
+    best_streak: number;
+    /**
+     * Length
+     */
+    length: '3m' | '5m';
+    /**
+     * Played On
+     */
+    played_on: string;
+    /**
+     * Points
+     */
+    points: number;
+    /**
+     * Right
+     */
+    right: number;
+    /**
+     * Track Title
+     */
+    track_title: string | null;
+};
+
+/**
+ * QuickfireStatsOut
+ *
+ * A player's Quick Fire rating, personal bests and recent runs.
+ */
+export type QuickfireStatsOut = {
+    /**
+     * Best 3M
+     */
+    best_3m: number;
+    /**
+     * Best 5M
+     */
+    best_5m: number;
+    /**
+     * Rating
+     */
+    rating: number | null;
+    /**
+     * Rd
+     */
+    rd: number | null;
+    /**
+     * Recent
+     */
+    recent: Array<QuickfireRecentOut>;
+    /**
+     * Runs
+     */
+    runs: number;
+};
+
+/**
+ * QuickfireSummaryOut
+ */
+export type QuickfireSummaryOut = {
+    /**
+     * Answered
+     */
+    answered: number;
+    /**
+     * Best Before
+     */
+    best_before?: number | null;
+    /**
+     * Best Streak
+     */
+    best_streak: number;
+    /**
+     * End Reason
+     */
+    end_reason: 'time' | 'strikes' | 'deck' | 'replaced';
+    /**
+     * Missed
+     */
+    missed?: Array<QuickfireMissOut>;
+    /**
+     * Personal Best
+     */
+    personal_best?: boolean;
+    /**
+     * Points
+     */
+    points: number;
+    /**
+     * Rating After
+     */
+    rating_after?: number | null;
+    /**
+     * Rating Before
+     */
+    rating_before?: number | null;
+    /**
+     * Right
+     */
+    right: number;
 };
 
 /**
@@ -8312,6 +8624,69 @@ export type MyProgressResponses = {
 
 export type MyProgressResponse = MyProgressResponses[keyof MyProgressResponses];
 
+export type MyQuickfireData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/me/quickfire';
+};
+
+export type MyQuickfireErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type MyQuickfireError = MyQuickfireErrors[keyof MyQuickfireErrors];
+
+export type MyQuickfireResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickfireStatsOut;
+};
+
+export type MyQuickfireResponse = MyQuickfireResponses[keyof MyQuickfireResponses];
+
 export type MyRatingsData = {
     body?: never;
     headers?: {
@@ -8695,23 +9070,24 @@ export type AnswerCardResponses = {
 
 export type AnswerCardResponse = AnswerCardResponses[keyof AnswerCardResponses];
 
-export type QuickfireDeckData = {
-    body?: never;
-    path?: never;
-    query?: {
+export type StartRunData = {
+    body: QuickfireRunIn;
+    headers?: {
         /**
-         * Track
+         * Authorization
          */
-        track?: string | null;
+        authorization?: string | null;
         /**
-         * Limit
+         * X-Guest-Token
          */
-        limit?: number;
+        'x-guest-token'?: string | null;
     };
-    url: '/v1/quickfire/deck';
+    path?: never;
+    query?: never;
+    url: '/v1/quickfire/runs';
 };
 
-export type QuickfireDeckErrors = {
+export type StartRunErrors = {
     /**
      * Bad request (e.g. an invalid cursor).
      */
@@ -8750,16 +9126,160 @@ export type QuickfireDeckErrors = {
     503: Problem;
 };
 
-export type QuickfireDeckError = QuickfireDeckErrors[keyof QuickfireDeckErrors];
+export type StartRunError = StartRunErrors[keyof StartRunErrors];
 
-export type QuickfireDeckResponses = {
+export type StartRunResponses = {
     /**
      * Successful Response
      */
-    200: QuickfireDeck;
+    201: QuickfireRunOut;
 };
 
-export type QuickfireDeckResponse = QuickfireDeckResponses[keyof QuickfireDeckResponses];
+export type StartRunResponse = StartRunResponses[keyof StartRunResponses];
+
+export type GetRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Guest-Token
+         */
+        'x-guest-token'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/v1/quickfire/runs/{run_id}';
+};
+
+export type GetRunErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type GetRunError = GetRunErrors[keyof GetRunErrors];
+
+export type GetRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickfireRunOut;
+};
+
+export type GetRunResponse = GetRunResponses[keyof GetRunResponses];
+
+export type AnswerInRunData = {
+    body: QuickfireRunAnswerIn;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Guest-Token
+         */
+        'x-guest-token'?: string | null;
+    };
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/v1/quickfire/runs/{run_id}/answers';
+};
+
+export type AnswerInRunErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type AnswerInRunError = AnswerInRunErrors[keyof AnswerInRunErrors];
+
+export type AnswerInRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickfireRunAnswerOut;
+};
+
+export type AnswerInRunResponse = AnswerInRunResponses[keyof AnswerInRunResponses];
 
 export type ListScenariosData = {
     body?: never;
@@ -9058,6 +9578,68 @@ export type CanPlayResponses = {
 };
 
 export type CanPlayResponse = CanPlayResponses[keyof CanPlayResponses];
+
+export type ShareQuickfireData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/v1/share/quickfire/{run_id}';
+};
+
+export type ShareQuickfireErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type ShareQuickfireError = ShareQuickfireErrors[keyof ShareQuickfireErrors];
+
+export type ShareQuickfireResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuickfireShareOut;
+};
+
+export type ShareQuickfireResponse = ShareQuickfireResponses[keyof ShareQuickfireResponses];
 
 export type ShareCardData = {
     body?: never;

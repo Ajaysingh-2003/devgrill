@@ -33,3 +33,29 @@ what to do now. The 3× capacity queue test is still to do (wave 9I).
 - Prices stay with Track H; `ON_SALE` in `apps/api/src/devgrill_api/routers/plans.py` flips the
   page's copy when billing exists.
 - Granting Pro to a whole cohort, and the `team` plan, come with cohorts (9C).
+
+## Wave 9B: Quick Fire finished (PLAN task 1)
+
+Branch `phase-9b`. Decision: ADR 026.
+
+| What | Where |
+|---|---|
+| Server-timed runs: 3 or 5 minutes, 3 strikes, one card at a time, never the answer; a refresh resumes; late answers refused; abandoned runs finished on return | `POST/GET /v1/quickfire/runs`, `POST /v1/quickfire/runs/{id}/answers`; `devgrill.domain.quickfire`; migration 0012 |
+| Points (right, quick, in a row), cards aimed at the player's level, nothing repeated in a run or within a week | `devgrill.domain.quickfire`, `repositories/quickfire.next_card` |
+| Its own Glicko-2 rating and personal bests; on the profile | `quickfire_ratings`, `GET /v1/me/quickfire`, `/u/{handle}` |
+| Results: why it ended, points, right answers, a new best, the rating change, and every missed card with the reason | `components/quickfire/results.tsx` |
+| Share card (light and dark, link preview), score only | `/share/quickfire/{id}`, `GET /v1/share/quickfire/{id}` |
+| 154 cards (22 per track: 7 warm-up, 9 core, 6 hard), independently reviewed; the right answer can't stand out by length | `content/quickfire/*.yaml`; `QuickfireCardSpec` and `QuickfireFile` rules |
+| Guests play without an account (not rated; deleted after 30 days); the single-card answer check needs an account and refuses cards in an open run | `routers/quickfire.py`, `infra/privacy.py` |
+
+### Checks
+
+| Check | Where |
+|---|---|
+| Domain: clock and grace, points, streak bonus, strikes, difficulty steering, rating bounds | `packages/py-core/tests/test_quickfire_domain.py` |
+| Card rules: the answer-length rules, per card and per deck | `packages/py-core/tests/test_quickfire_cards.py` |
+| API: guest run to three strikes; signed-in run scores, rates once, keeps a best, shares, shows on the profile; retries, stale and late answers; ownership; replaced runs; the answer-lookup guard | `apps/api/tests/test_quickfire_runs.py` |
+| Browser on a phone viewport (390×844, touch): guest run, signed-in run with results and share card, axe on the run page, no sideways scroll | `apps/web/e2e/quickfire.spec.ts` |
+| Phase gate, emulated (4× CPU, 1.6 Mbps with 150 ms RTT): route JS ≤ 180 KB gz, INP < 200 ms, first card shows | `apps/web/e2e/quickfire.spec.ts` ("the phone budget") |
+
+The gate asks for a real mid-range Android over the LAN. The e2e test emulates it in Chromium. The check on a real phone is the owner's (docs/playtest).

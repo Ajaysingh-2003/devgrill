@@ -48,15 +48,14 @@ def test_leave_is_booked_ahead_and_validated(api: TestClient, seeded: AsyncSessi
     assert api.get("/v1/me/streak", headers=headers).json()["leave_days"] == days[:1]
 
 
-async def test_a_quickfire_answer_counts_toward_the_streak(
+async def test_a_quickfire_run_counts_toward_the_streak(
     api: TestClient, seeded: AsyncSession, auth
 ) -> None:  # type: ignore[no-untyped-def]
     user = uuid.uuid4()
     headers = auth(user, login="quick")
     api.get("/v1/me", headers=headers)
-    card = api.get("/v1/quickfire/deck", params={"limit": 1}).json()["cards"][0]
-    api.post(f"/v1/quickfire/cards/{card['id']}/answer", json={"choice": "a"}, headers=headers)
-    api.post(f"/v1/quickfire/cards/{card['id']}/answer", json={"choice": "b"}, headers=headers)
+    assert api.post("/v1/quickfire/runs", json={}, headers=headers).status_code == 201
+    assert api.post("/v1/quickfire/runs", json={}, headers=headers).status_code == 201
     rows = (
         (await seeded.execute(select(ActivityDay.kinds).where(ActivityDay.user_id == user)))
         .scalars()
@@ -64,8 +63,11 @@ async def test_a_quickfire_answer_counts_toward_the_streak(
     )
     assert rows == [["quickfire"]]
     assert api.get("/v1/me/streak", headers=headers).json()["current"] == 1
-    # Anonymous answers record nothing.
-    api.post(f"/v1/quickfire/cards/{card['id']}/answer", json={"choice": "a"})
+    # A guest's run records nothing.
+    guest = api.post("/v1/guest-tokens").json()["token"]
+    assert (
+        api.post("/v1/quickfire/runs", json={}, headers={"x-guest-token": guest}).status_code == 201
+    )
     assert await seeded.scalar(select(func.count()).select_from(ActivityDay)) == 1
 
 

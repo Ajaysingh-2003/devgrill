@@ -10,10 +10,10 @@ cards:
       - "14:06:41 WARN  slow query 2,840 ms"
       - "  SELECT * FROM orders WHERE user_id = $1"
     options:
-      - { key: a, text: "The database is out of connections" }
-      - { key: b, text: "The deploy dropped the index on orders.user_id" }
-      - { key: c, text: "The orders table is locked by a backup" }
-      - { key: d, text: "Network latency to the database went up" }
+      - { key: a, text: "The pool ran out of connections, so queries wait for a free one" }
+      - { key: b, text: "The deploy dropped the index on orders.user_id, so it scans" }
+      - { key: c, text: "A backup holds a lock on orders, so the lookup waits for it" }
+      - { key: d, text: "Network latency to the database rose with the new deploy" }
     answer: b
     explanation: >-
       A sequential scan over millions of rows for a lookup by user_id means Postgres has no index
@@ -30,9 +30,9 @@ cards:
       - "max_connections = 100"
       - "active connections: 100 (api: 96, cron: 4)"
     options:
-      - { key: a, text: "Every connection slot is taken, so new ones are refused" }
-      - { key: b, text: "The disk is full and writes are rejected" }
-      - { key: c, text: "A query is deadlocked with another" }
+      - { key: a, text: "All 100 connection slots are in use, so new ones are refused" }
+      - { key: b, text: "The disk is full, so Postgres rejects every new write" }
+      - { key: c, text: "Two queries deadlocked, and Postgres refuses work until one ends" }
     answer: a
     explanation: >-
       "Too many clients" is the error for hitting max_connections, and the count shows all 100
@@ -50,10 +50,10 @@ cards:
       - "  Process 4188 waits for ShareLock on transaction 9912;"
       - "  blocked by process 4121."
     options:
-      - { key: a, text: "The table is missing a primary key" }
-      - { key: b, text: "The connection pool is too small" }
-      - { key: c, text: "Each job locks the same rows in a different order" }
-      - { key: d, text: "Autovacuum is holding a lock on the table" }
+      - { key: a, text: "The table has no primary key, so updates lock the whole table" }
+      - { key: b, text: "The pool is too small, so each job waits for the other's connection" }
+      - { key: c, text: "Each job locks the same rows, but in the opposite order" }
+      - { key: d, text: "Autovacuum holds a lock on the table that both jobs need" }
     answer: c
     explanation: >-
       Each process waits for a lock the other holds, a cycle Postgres breaks by cancelling one.
@@ -72,8 +72,8 @@ cards:
       - "905   active (Lock)         00:02:57  UPDATE carts SET ..."
     options:
       - { key: a, text: "A session opened a transaction and never committed it" }
-      - { key: b, text: "The carts table needs a vacuum" }
-      - { key: c, text: "Postgres is short of memory" }
+      - { key: b, text: "The carts table needs a vacuum, so updates crawl past dead rows" }
+      - { key: c, text: "Postgres is short of memory, so it swaps and every update stalls" }
     answer: a
     explanation: >-
       Session 811 is idle inside a 41-minute transaction, so the row locks from its UPDATE are
@@ -91,9 +91,9 @@ cards:
       - "SELECT * FROM items WHERE order_id = 9003    1.0 ms"
       - "... 2,996 more like this for one page load"
     options:
-      - { key: a, text: "One slow query is missing an index" }
+      - { key: a, text: "One slow query on items is missing an index and drags the page" }
       - { key: b, text: "The page runs one query per order instead of one for all" }
-      - { key: c, text: "The database server is overloaded" }
+      - { key: c, text: "The database server is overloaded, so every query waits" }
     answer: b
     explanation: >-
       Each query is fast, but the page runs thousands of them, one per order. Fetching the items
@@ -111,9 +111,9 @@ cards:
       - 'ERROR:  column "plan" of relation "users"'
       - "  contains null values"
     options:
-      - { key: a, text: "The column name is a reserved word" }
-      - { key: b, text: "Staging used a newer Postgres version" }
-      - { key: c, text: "Existing rows get null, which NOT NULL rejects" }
+      - { key: a, text: "plan is a reserved word, so the ALTER can't parse in production" }
+      - { key: b, text: "Staging runs a newer Postgres that fills in a default for it" }
+      - { key: c, text: "Existing rows get null for plan, which NOT NULL rejects" }
     answer: c
     explanation: >-
       Adding a NOT NULL column with no default gives every existing row a null, so it fails on
@@ -130,10 +130,10 @@ cards:
       - "table size: 6.1 GB"
       - "autovacuum_enabled = false  (sessions)"
     options:
-      - { key: a, text: "Too many live sessions for one table" }
-      - { key: b, text: "The table has too many indexes" }
-      - { key: c, text: "Replication is copying the whole table" }
-      - { key: d, text: "Dead rows are never cleaned up, so the table bloats" }
+      - { key: a, text: "Too many live sessions for one table, so scans take longer" }
+      - { key: b, text: "The table has too many indexes, and each one slows the scan" }
+      - { key: c, text: "Replication copies the whole table, so scans compete for disk" }
+      - { key: d, text: "Vacuum never runs here, so dead rows pile up and bloat the table" }
     answer: d
     explanation: >-
       Almost ten million dead rows against 48 thousand live ones, and autovacuum turned off for
@@ -151,11 +151,338 @@ cards:
       - ""
       - "ERROR:  canceling statement due to statement timeout"
     options:
-      - { key: a, text: "The report queries hit a 30-second limit set for them" }
-      - { key: b, text: "The load balancer drops idle connections" }
-      - { key: c, text: "The database restarts every 30 seconds" }
+      - { key: a, text: "A 30-second limit set for the reporting service cancels them" }
+      - { key: b, text: "The load balancer drops connections that sit idle for 30 s" }
+      - { key: c, text: "The database restarts every 30 seconds and drops running queries" }
     answer: a
     explanation: >-
       statement_timeout cancels any query that runs longer than the limit, and the error says so
       directly. Long reports need a higher limit for that role, or faster queries. Dropped
       connections would give a different error.
+
+  - slug: databases-lock-timeout
+    kind: log
+    level: warmup
+    prompt: "The migration failed after 5 seconds. Checkout stalled for those seconds, then recovered. What happened?"
+    evidence:
+      - "shop=> SET lock_timeout = '5s';"
+      - "SET"
+      - "shop=> ALTER TABLE orders ADD COLUMN gift_note text;"
+      - "ERROR:  canceling statement due to lock timeout"
+    options:
+      - { key: a, text: "Adding the column rewrote orders, and it was killed after 5 s" }
+      - { key: b, text: "It queued 5 s for its lock, checkout queued behind it, then it quit" }
+      - { key: c, text: "The disk ran out of space while adding the column, so it rolled back" }
+    answer: b
+    explanation: >-
+      The ALTER waited for its lock on orders, which something else held, and every new checkout
+      query queued behind it. lock_timeout capped that stall at 5 s instead of letting it go on
+      indefinitely. Busy tables want less, about 1 to 2 s, then retry. A rewrite or a full disk
+      would give a different error.
+
+  - slug: databases-code-before-migration
+    kind: log
+    level: warmup
+    prompt: "Errors spiked for 7 minutes after the deploy, then stopped on their own. What went wrong?"
+    evidence:
+      - "14:02:10 INFO  deploy a41c9e2 complete (api)"
+      - "14:02:15 ERROR column users.plan does not exist"
+      - "14:02:15 ERROR column users.plan does not exist"
+      - "14:09:44 INFO  migration 0042_add_users_plan applied"
+      - "14:09:45 INFO  error rate 0.1%"
+    options:
+      - { key: a, text: "The migration dropped users.plan, so old code reading it failed" }
+      - { key: b, text: "The users table was locked during the deploy, so plan reads failed" }
+      - { key: c, text: "The database restarted and lost its schema cache until it warmed up" }
+      - { key: d, text: "The new code ran before the migration that adds its column" }
+    answer: d
+    explanation: >-
+      The errors start when the code ships and stop the moment the migration that adds users.plan
+      lands, so the code needed a column that didn't exist yet. A lock would show as waits, not a
+      missing column. Run migrations before the code that depends on them.
+
+  - slug: databases-idle-tx-timeout
+    kind: config
+    level: warmup
+    prompt: "A worker's job dies a minute into a slow API call it makes mid-transaction. What ended it?"
+    evidence:
+      - "# postgresql.conf"
+      - "statement_timeout = 0"
+      - "idle_in_transaction_session_timeout = 60s"
+      - ""
+      - "FATAL:  terminating connection due to idle-in-transaction timeout"
+    options:
+      - { key: a, text: "Postgres ended the session after 60 s idle in an open transaction" }
+      - { key: b, text: "statement_timeout cancelled the slow query running in the transaction" }
+      - { key: c, text: "The API call's own timeout gave up and closed the database connection" }
+    answer: a
+    explanation: >-
+      While the worker waits on the API, its transaction is open but idle, and after 60 seconds
+      Postgres ends the session, as the FATAL line says. statement_timeout is off, and it only
+      limits running queries. Make the API call before or after the transaction, not inside it.
+
+  - slug: databases-disk-full
+    kind: log
+    level: warmup
+    prompt: "Writes fail everywhere but reads still work. What is Postgres telling you?"
+    evidence:
+      - 'ERROR:  could not extend file "base/16384/16402":'
+      - "  No space left on device"
+      - "HINT:  Check free disk space."
+      - "$ df -h /var/lib/postgresql"
+      - "Filesystem      Size  Used Avail Use% Mounted on"
+      - "/dev/nvme1n1    500G  500G     0 100% /var/lib/postgresql"
+    options:
+      - { key: a, text: "A migration holds a lock on orders, so every write waits" }
+      - { key: b, text: "Every connection slot is taken, so new write sessions are refused" }
+      - { key: c, text: "The data disk is full, so Postgres can't grow any table" }
+      - { key: d, text: "A replica stopped confirming writes, so commits are rejected" }
+    answer: c
+    explanation: >-
+      Postgres has to extend a data file to write new rows, and the disk has no space left, which
+      df confirms at 100%. Reads need no new space, so they keep working. A lock or the connection
+      limit gives different errors. Free space or grow the volume, then find what filled it.
+
+  - slug: databases-pool-per-worker
+    kind: config
+    level: core
+    prompt: 'After scaling the API from 2 to 6 pods, some requests fail with "too many clients". Why?'
+    evidence:
+      - "# api deployment"
+      - "replicas: 6"
+      - "WEB_CONCURRENCY=4      # gunicorn workers per pod"
+      - "DB_POOL_SIZE=5"
+      - "DB_MAX_OVERFLOW=5"
+      - ""
+      - "# postgresql.conf"
+      - "max_connections = 200"
+    options:
+      - { key: a, text: "Each worker has its own pool, so the API can open up to 240 connections" }
+      - { key: b, text: "Postgres keeps most of its 200 slots for replicas and superusers" }
+      - { key: c, text: "All 6 pods share one pool of 10, which is now too small for them" }
+      - { key: d, text: "Gunicorn opens a connection per request and ignores DB_POOL_SIZE" }
+    answer: a
+    explanation: >-
+      A SQLAlchemy pool lives in each worker process: 6 pods x 4 workers x (5 + 5 overflow) is 240,
+      above max_connections. With 2 pods it was 80, so it worked. Pools aren't shared between
+      processes. Shrink each pool, or put PgBouncer in front.
+
+  - slug: databases-replication-slot-wal
+    kind: graph
+    level: core
+    prompt: "The database disk has filled steadily for three days, and pg_wal is most of it. Why?"
+    evidence:
+      - "$ du -sh /var/lib/postgresql/16/main/pg_wal"
+      - "186G    /var/lib/postgresql/16/main/pg_wal"
+      - ""
+      - "   slot_name   | active | wal_status | retained"
+      - "---------------+--------+------------+----------"
+      - " analytics_cdc | f      | extended   | 182 GB"
+      - " replica_1     | t      | reserved   | 41 MB"
+    options:
+      - { key: a, text: "The replica is far behind, so the primary keeps WAL for it" }
+      - { key: b, text: "max_wal_size is set too high, so checkpoints never recycle old WAL" }
+      - { key: c, text: "An unused replication slot keeps all WAL since its reader stopped" }
+      - { key: d, text: "A long-running transaction holds old WAL until it finishes" }
+    answer: c
+    explanation: >-
+      analytics_cdc is inactive and retains 182 GB: Postgres keeps every WAL file a slot hasn't
+      consumed. replica_1 is connected and only 41 MB behind, so it isn't the problem. Reconnect
+      or drop the slot, and set max_slot_wal_keep_size as a cap.
+
+  - slug: databases-sequence-behind
+    kind: graph
+    level: core
+    prompt: "Since orders were copied in from the old system, most new orders fail to save. Why?"
+    evidence:
+      - 'ERROR:  duplicate key value violates unique constraint "orders_pkey"'
+      - "DETAIL:  Key (id)=(10432) already exists."
+      - "shop=# SELECT last_value FROM orders_id_seq;"
+      - " last_value"
+      - "------------"
+      - "      10432"
+      - "shop=# SELECT max(id) FROM orders;"
+      - "  max"
+      - "-------"
+      - " 58210"
+    options:
+      - { key: a, text: "Two requests insert the same order at once and collide on its id" }
+      - { key: b, text: "The id sequence is behind the copied rows, so it hands out used ids" }
+      - { key: c, text: "The primary key index is corrupt, so it reports ids that aren't there" }
+      - { key: d, text: "The app retries every insert, so the second try hits the first" }
+    answer: b
+    explanation: >-
+      The sequence is at 10432 but ids go up to 58210, so nextval keeps returning ids the copy
+      already used. Two racing requests can't collide on sequence ids, because each call gets a
+      new number. Move the sequence past the max with setval.
+
+  - slug: databases-function-on-column
+    kind: diff
+    level: core
+    prompt: "Login got slow right after this change shipped. Why?"
+    evidence:
+      - "- WHERE email = :email"
+      - "+ WHERE lower(email) = lower(:email)"
+      - ""
+      - "Seq Scan on users (actual time=0.021..912.410 rows=1 loops=1)"
+      - "  Filter: (lower(email) = 'ana@example.com'::text)"
+      - "  Rows Removed by Filter: 2104331"
+      - "Indexes:"
+      - '    "users_email_key" UNIQUE CONSTRAINT, btree (email)'
+    options:
+      - { key: a, text: "The users table needs a VACUUM, so the scan reads dead rows" }
+      - { key: b, text: "The change dropped the unique index on email along with it" }
+      - { key: c, text: "An index on email can't serve lower(email), so it scans every row" }
+    answer: c
+    explanation: >-
+      The index is still there, but it stores email, not lower(email), so the planner can't use
+      it for the new filter and reads all 2.1 million rows. Add an expression index on
+      lower(email), or use citext, and login is fast again.
+
+  - slug: databases-create-index-blocks-writes
+    kind: diff
+    level: core
+    prompt: "During this migration, checkouts stalled for 4 minutes but order history kept loading. Why?"
+    evidence:
+      - "+ op.create_index("
+      - '+     "ix_orders_created_at", "orders", ["created_at"]'
+      - "+ )"
+      - ""
+      - " pid  | wait_event_type | query"
+      - " 7120 |                 | CREATE INDEX ix_orders_created_at ..."
+      - " 7133 | Lock            | INSERT INTO orders (user_id, total) ..."
+      - " 7140 | Lock            | INSERT INTO orders (user_id, total) ..."
+    options:
+      - { key: a, text: "The index build rewrote the whole orders table in place" }
+      - { key: b, text: "The index build locked orders against reads and writes alike" }
+      - { key: c, text: "Checkout ran out of pooled connections while the index built" }
+      - { key: d, text: "A plain CREATE INDEX blocks writes to the table until it finishes" }
+    answer: d
+    explanation: >-
+      CREATE INDEX without CONCURRENTLY takes a lock that lets reads through but makes inserts
+      wait until the build ends, which is why order history worked and the INSERTs show Lock
+      waits. On busy tables use postgresql_concurrently=True, inside
+      op.get_context().autocommit_block(), since CONCURRENTLY can't run in a transaction.
+
+  - slug: databases-no-pool
+    kind: diff
+    level: core
+    prompt: "Requests got 30 ms slower after this change, yet every query is still fast. Why?"
+    evidence:
+      - "- engine = create_engine(DB_URL, pool_size=10)"
+      - "+ engine = create_engine(DB_URL, poolclass=NullPool)"
+      - ""
+      - "new connections/s    3 -> 420"
+      - "query time p50       2 ms -> 2 ms"
+      - "request time p50     9 ms -> 41 ms"
+    options:
+      - { key: a, text: "Each request now opens a new connection and pays the connect cost" }
+      - { key: b, text: "The pool is now too small, so requests wait for a free connection" }
+      - { key: c, text: "Postgres queries got slower under the extra connection load" }
+    answer: a
+    explanation: >-
+      NullPool closes every connection after use, so each request pays for a new TCP and TLS
+      handshake, authentication and a fresh backend, about 30 ms here. There is no pool to wait
+      on, and query time hasn't moved, so Postgres isn't slower. Put the pool back, or use
+      PgBouncer.
+
+  - slug: databases-wraparound-prepared
+    kind: log
+    level: hard
+    prompt: "Postgres warns about transaction ID wraparound, and autovacuum is already on it. Why isn't it helping?"
+    evidence:
+      - 'WARNING:  database "shop" must be vacuumed within 9871234 transactions'
+      - "LOG:  automatic aggressive vacuum to prevent wraparound of table"
+      - '  "shop.public.orders": index scans: 1'
+      - "shop=# SELECT gid, prepared FROM pg_prepared_xacts;"
+      - "   gid    |           prepared"
+      - "----------+-------------------------------"
+      - " pay-7f3e | 2026-11-02 03:14:09.517+00"
+    options:
+      - { key: a, text: "Autovacuum is throttled by its cost limit, so it can't keep up" }
+      - { key: b, text: "An old prepared transaction stops vacuum from freezing newer rows" }
+      - { key: c, text: "The orders table is too big for one vacuum to finish in time" }
+      - { key: d, text: "Autovacuum is turned off for orders, so nothing freezes its rows" }
+    answer: b
+    explanation: >-
+      Vacuum can't freeze rows newer than the oldest open transaction, and the prepared
+      transaction pay-7f3e has been open since 2 November, so autovacuum runs without moving the
+      limit. Faster vacuuming won't help. COMMIT PREPARED or ROLLBACK PREPARED it, then vacuum.
+
+  - slug: databases-lock-queue
+    kind: graph
+    level: hard
+    prompt: "A migration only adds a nullable column, yet every query on orders has hung for 2 minutes. Why?"
+    evidence:
+      - " pid  | wait_event | xact_age | query"
+      - " 3301 |            | 01:12:40 | SELECT ... FROM orders JOIN ..."
+      - " 3410 | relation   | 00:02:05 | ALTER TABLE orders ADD COLUMN ..."
+      - " 3415 | relation   | 00:02:01 | SELECT * FROM orders WHERE id ..."
+      - " 3419 | relation   | 00:01:58 | SELECT * FROM orders WHERE id ..."
+      - ""
+      - " pid  | pg_blocking_pids"
+      - " 3410 | {3301}"
+      - " 3415 | {3410}"
+    options:
+      - { key: a, text: "Adding a column rewrites the whole table, which takes minutes" }
+      - { key: b, text: "The SELECTs and the ALTER are deadlocked, each waiting on the other" }
+      - { key: c, text: "The 72-minute report locks orders and blocks every reader directly" }
+      - { key: d, text: "The ALTER waits on the report, and new queries queue behind the ALTER" }
+    answer: d
+    explanation: >-
+      The ALTER needs an exclusive lock and waits for the 72-minute report; every later query on
+      orders queues behind the waiting ALTER, as pg_blocking_pids shows. It's a queue, not a
+      cycle, so it isn't a deadlock. Adding a nullable column is instant once the lock is
+      granted. Set lock_timeout on migrations and retry.
+
+  - slug: databases-standby-conflict
+    kind: config
+    level: hard
+    prompt: "Long reports on the replica fail partway through; short queries there never do. Which setting explains it?"
+    evidence:
+      - "# postgresql.conf (replica)"
+      - "hot_standby = on"
+      - "hot_standby_feedback = off"
+      - "max_standby_streaming_delay = 30s"
+      - "statement_timeout = 0"
+      - ""
+      - "ERROR:  canceling statement due to conflict with recovery"
+      - "DETAIL:  User query might have needed to see row versions that"
+      - "  must be removed."
+    options:
+      - { key: a, text: "With hot_standby_feedback off, primary cleanup cancels them after 30 s" }
+      - { key: b, text: "statement_timeout cancels any query on the replica that runs over 30 s" }
+      - { key: c, text: "The replica fell too far behind the primary, so it drops old queries" }
+      - { key: d, text: "hot_standby = on makes long queries unsafe, so the replica stops them" }
+    answer: a
+    explanation: >-
+      Vacuum on the primary removed rows a long report still needed. Replay waits up to 30 s
+      (max_standby_streaming_delay), then cancels the query, as the error says. statement_timeout
+      is 0, so it isn't that. Turn on hot_standby_feedback, at the cost of some bloat on the
+      primary, or raise the delay.
+
+  - slug: databases-numeric-cast
+    kind: log
+    level: hard
+    prompt: "The orders lookup is fast in psql but scans the whole table when the app runs it. Why?"
+    evidence:
+      - "LOG:  duration: 2840.112 ms  plan:"
+      - "  Query Text: SELECT * FROM orders WHERE user_id = $1"
+      - "  Seq Scan on orders  (cost=0.00..104211.13 rows=24062 width=64)"
+      - "    Filter: ((user_id)::numeric = '42'::numeric)"
+      - ""
+      - 'shop=# \d orders'
+      - " user_id    | bigint  |           | not null |"
+      - "Indexes:"
+      - '    "orders_user_id_idx" btree (user_id)'
+    options:
+      - { key: a, text: "The index on user_id is missing, so every lookup reads the table" }
+      - { key: b, text: "The app binds a numeric, so user_id gets cast and the index is skipped" }
+      - { key: c, text: "The app's connection has a different search_path and misses the index" }
+      - { key: d, text: "Table statistics are stale, so the planner thinks a scan is cheaper" }
+    answer: b
+    explanation: >-
+      The filter casts user_id to numeric, so the app passed a numeric value (a Python Decimal,
+      say). A bigint index can't answer a numeric comparison, so Postgres scans. The index exists,
+      and stale statistics or a search_path wouldn't add a cast. Pass an int, or cast the
+      parameter to bigint.

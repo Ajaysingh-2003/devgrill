@@ -41,13 +41,15 @@ test("a new account picks its experience, answers a card per track and gets star
 
 test("Quick Fire answers by keyboard and explains each card", async ({ page }) => {
   await page.goto("/quickfire");
+  await page.getByRole("button", { name: "Start the clock" }).click();
+  await expect(page.locator("#qf-prompt")).toBeVisible();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("0 answered, 0 right")).toBeVisible();
+  const first = await page.locator("#qf-prompt").textContent();
   await page.keyboard.press("1");
   await expect(page.getByText(/^(Right|Not this time)\./)).toBeVisible();
-  await expect(page.getByText(/1 answered/)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^(Right|Not this time)\./)).toBeHidden();
+  await expect(page.locator("#qf-prompt")).not.toHaveText(first!);
 });
 
 test("on-call leave is booked and cancelled in Settings", async ({ page }) => {

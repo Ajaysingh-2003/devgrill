@@ -581,25 +581,25 @@ async def test_share_card_is_public_and_spoiler_free(api: TestClient, seeded: As
 # ---------------------------------------------------------------------- Quick Fire and onboarding
 
 
-def test_quickfire_deck_hides_answers_and_checks_them(
-    api: TestClient, seeded: AsyncSession
-) -> None:
-    deck = api.get("/v1/quickfire/deck", params={"track": "caching", "limit": 5})
-    assert deck.status_code == 200
-    cards = deck.json()["cards"]
-    assert len(cards) == 5
-    assert {c["track_slug"] for c in cards} == {"caching"}
-    assert all("answer" not in c and "explanation_md" not in c for c in cards)
-
-    card = cards[0]
+def test_checking_a_card_outside_a_run_needs_an_account(
+    api: TestClient, seeded: AsyncSession, auth
+) -> None:  # type: ignore[no-untyped-def]
+    """The onboarding calibration's single-card check (runs are in test_quickfire_runs.py)."""
+    headers = auth(uuid.uuid4(), login="checker")
+    api.get("/v1/me", headers=headers)
+    card = api.get("/v1/onboarding/calibration", headers=headers).json()["cards"][0]
+    assert all(k not in card for k in ("answer", "explanation_md"))
+    url = f"/v1/quickfire/cards/{card['id']}/answer"
+    assert api.post(url, json={"choice": "a"}).status_code == 401
     results = [
-        api.post(f"/v1/quickfire/cards/{card['id']}/answer", json={"choice": o["key"]}).json()
-        for o in card["options"]
+        api.post(url, json={"choice": o["key"]}, headers=headers).json() for o in card["options"]
     ]
     assert sum(r["correct"] for r in results) == 1
     assert len({r["answer"] for r in results}) == 1
     assert results[0]["explanation_md"]
-    missing = api.post(f"/v1/quickfire/cards/{uuid.uuid4()}/answer", json={"choice": "a"})
+    missing = api.post(
+        f"/v1/quickfire/cards/{uuid.uuid4()}/answer", json={"choice": "a"}, headers=headers
+    )
     assert missing.json()["code"] == "card_not_found"
 
 
@@ -615,7 +615,9 @@ def test_onboarding_seeds_starting_ratings_once(
     # Find each card's answer (as a player would after answering), then answer the first right.
     answers = []
     for i, c in enumerate(deck):
-        key = api.post(f"/v1/quickfire/cards/{c['id']}/answer", json={"choice": "a"}).json()
+        key = api.post(
+            f"/v1/quickfire/cards/{c['id']}/answer", json={"choice": "a"}, headers=headers
+        ).json()
         right = key["answer"]
         wrong = next(o["key"] for o in c["options"] if o["key"] != right)
         answers.append({"card_id": c["id"], "choice": right if i == 0 else wrong})

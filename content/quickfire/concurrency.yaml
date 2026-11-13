@@ -10,8 +10,8 @@ cards:
       - "     db.set_stock(product_id, stock - 1)"
     options:
       - { key: a, text: "Two requests read the same stock, and one update is lost" }
-      - { key: b, text: "The stock column has the wrong type" }
-      - { key: c, text: "The database rounds numbers" }
+      - { key: b, text: "The stock column's type rounds the result of stock - 1" }
+      - { key: c, text: "The database rounds stock - 1, so it can come out wrong" }
     answer: a
     explanation: >-
       Read, then write, is not atomic: two sales read 10 and both write 9. Do it in one
@@ -27,10 +27,10 @@ cards:
       - "12:00:01.208 req-A  INSERT booking (seat 180)"
       - "12:00:01.209 req-B  INSERT booking (seat 181)"
     options:
-      - { key: a, text: "The count query has a bug" }
+      - { key: a, text: "The count query is off by one and allows seat 181" }
       - { key: b, text: "Both requests checked before either one booked" }
-      - { key: c, text: "A replica returned an old count" }
-      - { key: d, text: "The seat limit changed during the sale" }
+      - { key: c, text: "A replica gave one request an out-of-date count" }
+      - { key: d, text: "The seat limit changed mid-sale and let more in" }
     answer: b
     explanation: >-
       Both requests saw 179 and both decided there was room: a check-then-act race. Make the
@@ -47,8 +47,8 @@ cards:
       - "  Error: connection terminated (saveProfile)"
       - "INFO  request 82 done in 3 ms (status 200)"
     options:
-      - { key: a, text: "The database rejects the profile format" }
-      - { key: b, text: "The response is cached by a proxy" }
+      - { key: a, text: "The database rejects the profile, and the 200 hides the error" }
+      - { key: b, text: "A proxy caches the 200, so the save never reaches the app" }
       - { key: c, text: "The save isn't awaited, so its error is never handled" }
     answer: c
     explanation: >-
@@ -66,9 +66,9 @@ cards:
       - "10:42:08.020 charge ok order=771 amount=1,499"
       - "10:42:08.300 charge ok order=771 amount=1,499"
     options:
-      - { key: a, text: "The payment provider retried the charge" }
+      - { key: a, text: "The payment provider retried the charge after a timeout" }
       - { key: b, text: "Two pay requests for the same order were both charged" }
-      - { key: c, text: "The order total was doubled" }
+      - { key: c, text: "The order total was doubled before the charge went out" }
     answer: b
     explanation: >-
       Two requests for order 771 arrived 280 ms apart, likely a double click, and each made its
@@ -86,9 +86,9 @@ cards:
       - "  at java.util.HashMap.putVal(HashMap.java:630)"
       - "shared: static Map<String, Rate> RATES = new HashMap<>()"
     options:
-      - { key: a, text: "The heap is full and the garbage collector is busy" }
-      - { key: b, text: "Threads are blocked waiting for a lock" }
-      - { key: c, text: "The service is downloading new rates" }
+      - { key: a, text: "The heap is full, so the garbage collector eats the CPU" }
+      - { key: b, text: "Threads are blocked on a lock around the shared map" }
+      - { key: c, text: "The service is busy downloading and parsing new rates" }
       - { key: d, text: "Threads write one plain HashMap at once and corrupt it" }
     answer: d
     explanation: >-
@@ -106,9 +106,9 @@ cards:
       - "  nightly-invoices: { every: 10m, lock: invoices, lock_wait: 0s }"
       - "  invoice-retry:    { every: 10m, lock: invoices, lock_wait: 0s }"
     options:
-      - { key: a, text: "Both jobs share one lock and give up instantly if it's taken" }
-      - { key: b, text: "The scheduler runs each job twice" }
-      - { key: c, text: "The lock name has a typo" }
+      - { key: a, text: "Both jobs share one lock and give up at once if it's taken" }
+      - { key: b, text: "The scheduler starts each job twice, so it fights itself" }
+      - { key: c, text: "A typo in the lock name makes the jobs wait on the wrong lock" }
     answer: a
     explanation: >-
       Both jobs use the "invoices" lock on the same schedule, and lock_wait 0s means the second
@@ -127,9 +127,9 @@ cards:
       - "     data = build_report(day)   # 20 s"
       - '     cache.set(f"report:{day}", data)'
     options:
-      - { key: a, text: "The cache key changes every request" }
+      - { key: a, text: "The cache key changes on every request, so nothing matches" }
       - { key: b, text: "Every request that misses builds the report itself" }
-      - { key: c, text: "The report is never stored in the cache" }
+      - { key: c, text: "The 20 s build holds a lock that makes requests retry" }
     answer: b
     explanation: >-
       For the 20 s it takes to build, every request misses and starts its own build. Let one
@@ -146,11 +146,327 @@ cards:
       - "worker-2 waiting on future (subtask submitted to same pool)"
       - "... workers 3-8 the same"
     options:
-      - { key: a, text: "The pool is too big for the machine" }
-      - { key: b, text: "A database query is slow" }
+      - { key: a, text: "The pool is too big for the machine, so threads thrash" }
+      - { key: b, text: "A slow database query holds every worker, so the queue grows" }
       - { key: c, text: "Each task waits on a subtask that can't get a free worker" }
     answer: c
     explanation: >-
       All eight workers wait for subtasks queued in the same pool, and no worker is free to run
       them, so nothing moves. Run subtasks on a separate pool, or don't block a worker on work
       queued behind it.
+
+  - slug: concurrency-fk-lock-upgrade
+    kind: log
+    level: core
+    prompt: "Two requests add items to order 77 at the same moment, and one fails with this error. Why?"
+    evidence:
+      - "-- order_lines.order_id is a foreign key to orders.id"
+      - "-- each request: INSERT INTO order_lines (order_id 77), then:"
+      - "ERROR:  deadlock detected"
+      - "DETAIL:  Process 6310 waits for ShareLock on transaction 58213;"
+      - "         blocked by process 6347."
+      - "         Process 6347 waits for AccessExclusiveLock on tuple (52,9)"
+      - "         of relation 16841 of database 16384; blocked by process 6310."
+      - "         Process 6310: SELECT * FROM orders WHERE id = 77 FOR UPDATE"
+      - "         Process 6347: SELECT * FROM orders WHERE id = 77 FOR UPDATE"
+      - 'CONTEXT:  while locking tuple (52,9) in relation "orders"'
+    options:
+      - { key: a, text: "They lock orders rows in opposite order, so each waits for the other" }
+      - { key: b, text: "FOR UPDATE hit its lock timeout, which Postgres logs as a deadlock" }
+      - { key: c, text: "The foreign key share-locked order 77 in both, so neither FOR UPDATE wins" }
+      - { key: d, text: "Autovacuum locked the order row while it cleaned up dead tuples" }
+    answer: c
+    explanation: >-
+      Each INSERT checks the foreign key, which takes a FOR KEY SHARE lock on order 77. Both
+      then ask for FOR UPDATE, which has to wait for the other's share lock: a cycle on one row,
+      not opposite order, and a lock timeout would say so. Lock the order FOR UPDATE before
+      inserting, or use FOR NO KEY UPDATE, which doesn't conflict with KEY SHARE.
+
+  - slug: concurrency-blocking-event-loop
+    kind: log
+    level: warmup
+    prompt: "In this asyncio API, every request stalls for about 3 s at the same moment. What does the debug log point to?"
+    evidence:
+      - "14:20:11.402 WARNING asyncio Executing <Task pending name='Task-913'"
+      - "  coro=<get_rates() running at /app/fx.py:22> ...> took 3.004 seconds"
+      - "14:20:11.403 INFO req-5521 GET /quote 200 3,011 ms"
+      - "14:20:11.404 INFO req-5522 GET /quote 200 2,987 ms"
+      - "14:20:11.404 INFO req-5523 GET /balance 200 2,962 ms"
+    options:
+      - { key: a, text: "The database is slow, so all three endpoints wait on their queries" }
+      - { key: b, text: "get_rates blocks the event loop for 3 s, so every request waits" }
+      - { key: c, text: "Too few worker processes, so requests queue for a free one" }
+    answer: b
+    explanation: >-
+      asyncio's debug mode warns when one step of a task holds the loop: get_rates ran 3 s
+      without yielding, so every other request waited, even /balance, which doesn't need rates.
+      Use an async HTTP client, or move the blocking call to asyncio.to_thread.
+
+  - slug: concurrency-threaded-counter
+    kind: diff
+    level: warmup
+    prompt: "A worker with 16 threads reports fewer jobs done than the queue says it finished. What's wrong?"
+    evidence:
+      - " class Stats:"
+      - "     def __init__(self):"
+      - "         self.done = 0"
+      - " "
+      - "     def record(self):"
+      - "         self.done += 1   # called by all 16 threads"
+    options:
+      - { key: a, text: "The GIL makes += atomic, so the queue must be counting wrong" }
+      - { key: b, text: "Python ints overflow past a limit and wrap back to zero" }
+      - { key: c, text: "record is called before each job finishes, so some are skipped" }
+      - { key: d, text: "+= is a read then a write, so threads interleave and lose counts" }
+    answer: d
+    explanation: >-
+      self.done += 1 is a read, an add and a write, and a thread can be switched out between
+      them, so two threads write the same new value. The GIL doesn't make that sequence atomic,
+      and free-threaded Python has no GIL at all. Guard it with a threading.Lock.
+
+  - slug: concurrency-per-process-limit
+    kind: graph
+    level: warmup
+    prompt: "A client is limited to 100 requests a minute, but about 400 get through. What explains the numbers?"
+    evidence:
+      - "rate limiter          in-memory dict, per process"
+      - "limit                 100 req/min per client"
+      - "gunicorn workers      4"
+      - "client 88 accepted    396 req/min"
+      - "client 88 got 429     0"
+    options:
+      - { key: a, text: "Each worker counts on its own, so the client gets 100 per worker" }
+      - { key: b, text: "Requests race on the shared counter and lose most increments" }
+      - { key: c, text: "The workers' clocks disagree, so each minute's window resets early" }
+    answer: a
+    explanation: >-
+      Four processes, four separate dicts: each sees about 99 requests and lets them all
+      through, almost exactly four times the limit. Lost updates would leak a few requests, not
+      a clean 4x. Keep the count somewhere shared, such as Redis INCR with an expiry.
+
+  - slug: concurrency-lock-order-stock
+    kind: diff
+    level: core
+    prompt: "Checkout fails with 'deadlock detected' when two carts hold the same items. What in this code causes it?"
+    evidence:
+      - " async def reserve(session, order):"
+      - "     async with session.begin():"
+      - "         for line in order.lines:   # in the order items were added"
+      - "             await session.execute("
+      - "                 update(Stock)"
+      - "                 .where(Stock.sku == line.sku)"
+      - "                 .values(held=Stock.held + line.qty))"
+    options:
+      - { key: a, text: "held + qty is read in Python first, so overlapping carts lose updates" }
+      - { key: b, text: "Carts lock shared SKUs in different orders and wait on each other" }
+      - { key: c, text: "Each UPDATE runs without a row lock; it needs SELECT ... FOR UPDATE" }
+      - { key: d, text: "The transaction commits after each line, leaving half-held stock" }
+    answer: b
+    explanation: >-
+      Each UPDATE locks its stock row until commit. Cart 1 locks A and wants B; cart 2 locks B
+      and wants A. held + qty is computed in the database, so nothing is lost: the problem is
+      order. Sort the lines by SKU so every cart locks rows in the same order.
+
+  - slug: concurrency-serializable-no-retry
+    kind: config
+    level: core
+    prompt: "Since yesterday's change, about 2% of payments fail with SQLSTATE 40001 at busy times. What is missing?"
+    evidence:
+      - "# settings.yaml (ledger-api), changed yesterday"
+      - "database:"
+      - "  pool_size: 20"
+      - "  isolation_level: SERIALIZABLE   # was READ COMMITTED"
+      - "  serialization_retries: 0"
+    options:
+      - { key: a, text: "SERIALIZABLE breaks down under load, so go back to READ COMMITTED" }
+      - { key: b, text: "A pool of 20 is too small, so serializable transactions time out" }
+      - { key: c, text: "Payments deadlock under SERIALIZABLE and Postgres cancels one" }
+      - { key: d, text: "Retries: under SERIALIZABLE the app must rerun failed transactions" }
+    answer: d
+    explanation: >-
+      Under SERIALIZABLE, Postgres fails a transaction with 40001 when it can't guarantee a safe
+      order; that's the price of the guarantee, and the error's hint says to retry. A deadlock
+      would be 40P01, not 40001. Rerun the whole transaction a few times, with backoff.
+
+  - slug: concurrency-advisory-lock-idle
+    kind: graph
+    level: core
+    prompt: "Export jobs hang waiting for a lock. Its holder has committed and sits idle. Why is it still held?"
+    evidence:
+      - "locktype  objid  mode           granted  pid"
+      - "advisory  1001   ExclusiveLock  t        2201"
+      - "advisory  1001   ExclusiveLock  f        2240"
+      - "advisory  1001   ExclusiveLock  f        2251"
+      - "pid   state  xact_start  query"
+      - "2201  idle               COMMIT"
+    options:
+      - { key: a, text: "Postgres frees an idle session's locks only when autovacuum runs" }
+      - { key: b, text: "Session 2201 is idle in transaction, so its open transaction keeps it" }
+      - { key: c, text: "pg_advisory_lock lasts until unlock or disconnect, not until commit" }
+    answer: c
+    explanation: >-
+      pg_advisory_lock takes a session-level lock: COMMIT doesn't release it, only
+      pg_advisory_unlock or closing the connection does, and a pooled connection stays open.
+      2201 is plain idle with no xact_start, so not idle in transaction. Use
+      pg_advisory_xact_lock, or unlock in a finally block.
+
+  - slug: concurrency-dict-changed-size
+    kind: log
+    level: core
+    prompt: "The metrics thread dies a few times a day, while request threads add new counters. What is wrong?"
+    evidence:
+      - "Exception in thread metrics-flush:"
+      - "Traceback (most recent call last):"
+      - '  File "/app/metrics.py", line 41, in flush'
+      - "    for name, value in COUNTERS.items():"
+      - "RuntimeError: dictionary changed size during iteration"
+    options:
+      - { key: a, text: "Request threads change COUNTERS while flush loops over it" }
+      - { key: b, text: "COUNTERS gets too large for .items() to loop over in one go" }
+      - { key: c, text: "flush removes each key as it sends it, inside its own loop" }
+    answer: a
+    explanation: >-
+      A dict can't change size while it's being iterated. This fails only a few times a day,
+      when a request thread adds a key mid-flush; a loop that deleted its own keys would fail on
+      every flush. Take a lock for writes, and copy the items under it before flushing.
+
+  - slug: concurrency-idempotency-key-race
+    kind: log
+    level: core
+    prompt: "Payments now use idempotency keys, yet a retried payment was still charged twice. What do the logs show?"
+    evidence:
+      - "11:03:20.004 req-a1 key=7f3c9e lookup: not found"
+      - "11:03:20.006 req-b4 key=7f3c9e lookup: not found"
+      - "11:03:20.211 req-a1 charge ok payment=p_901 amount=2,500"
+      - "11:03:20.214 req-b4 charge ok payment=p_902 amount=2,500"
+      - "11:03:20.230 req-a1 key=7f3c9e saved"
+      - "11:03:20.233 req-b4 key=7f3c9e saved"
+    options:
+      - { key: a, text: "The client made a new key for the retry, so the lookup missed" }
+      - { key: b, text: "The saved key had already expired when the retry looked it up" }
+      - { key: c, text: "Both looked up the key before either saved it, and it isn't unique" }
+      - { key: d, text: "The payment provider retried the charge on its own side" }
+    answer: c
+    explanation: >-
+      Same key, 2 ms apart: both lookups missed because the key is saved only after the charge,
+      and the second save didn't fail, so the key isn't unique. A new key would show two values.
+      Insert the key first under a unique index (ON CONFLICT DO NOTHING), and charge only if
+      that insert won.
+
+  - slug: concurrency-coupon-for-update
+    kind: diff
+    level: core
+    prompt: "A coupon limited to 100 uses was used 131 times in a flash sale. Which change fixes this code?"
+    evidence:
+      - " async with session.begin():   # READ COMMITTED"
+      - "     c = await session.get(Coupon, code)"
+      - "     if c.uses_left <= 0:"
+      - "         raise CouponUsedUp(code)"
+      - "     c.uses_left -= 1   # UPDATE coupons SET uses_left=:v"
+      - "     await session.flush()"
+    options:
+      - { key: a, text: "Load it with with_for_update=True so redemptions wait their turn" }
+      - { key: b, text: "Use READ UNCOMMITTED so each redemption sees the others' writes" }
+      - { key: c, text: "Call session.flush() before the check so the decrement lands first" }
+      - { key: d, text: "Add an index on Coupon.code so the lookup and the update are faster" }
+    answer: a
+    explanation: >-
+      In READ COMMITTED, many redemptions read uses_left = 1, all pass the check and all write 0.
+      READ UNCOMMITTED wouldn't help: Postgres runs it as READ COMMITTED. FOR UPDATE makes each
+      one wait and re-read the row; an atomic UPDATE ... WHERE uses_left > 0 also works.
+
+  - slug: concurrency-lock-ttl-expired
+    kind: log
+    level: hard
+    prompt: "Daily payouts went out twice, though the job takes a Redis lock first. What do the logs show?"
+    evidence:
+      - "02:00:00.012 worker-1 SET lock:payouts NX EX 30 -> OK"
+      - "02:00:00.015 worker-2 SET lock:payouts NX EX 30 -> (nil)"
+      - "02:00:10.016 worker-2 SET lock:payouts NX EX 30 -> (nil)"
+      - "02:00:20.018 worker-2 SET lock:payouts NX EX 30 -> (nil)"
+      - "02:00:30.019 worker-2 SET lock:payouts NX EX 30 -> OK"
+      - "02:01:12.400 worker-1 payouts sent: 1,204"
+      - "02:01:42.950 worker-2 payouts sent: 1,204"
+    options:
+      - { key: a, text: "Redis lost the key in a failover, so worker-2's NX succeeded" }
+      - { key: b, text: "SET NX isn't atomic, so both workers can hold the lock at once" }
+      - { key: c, text: "worker-2 treated a (nil) reply as success and ran anyway" }
+      - { key: d, text: "The lock expired after 30 s while worker-1 was still sending" }
+    answer: d
+    explanation: >-
+      worker-2 was refused three times, so NX worked, then won at exactly 30 s: EX 30 ran out,
+      no failover needed. worker-1 takes about 72 s. Renew the lock while working (or set a TTL
+      well over the run time), and make payouts idempotent so a second run sends nothing.
+
+  - slug: concurrency-write-skew
+    kind: log
+    level: hard
+    prompt: "A merchant must keep one active payout account, yet merchant 55 now has none. How did both requests pass?"
+    evidence:
+      - "-- both transactions run at REPEATABLE READ"
+      - "09:14:02.101 req-7 active accounts (merchant 55) = 2"
+      - "09:14:02.103 req-9 active accounts (merchant 55) = 2"
+      - "09:14:02.110 req-7 UPDATE payout_accounts SET active=false WHERE id=1"
+      - "09:14:02.112 req-9 UPDATE payout_accounts SET active=false WHERE id=2"
+      - "09:14:02.120 req-7 COMMIT"
+      - "09:14:02.121 req-9 COMMIT"
+    options:
+      - { key: a, text: "req-9 overwrote req-7's update, so one of the changes was lost" }
+      - { key: b, text: "Each changed a different row, so REPEATABLE READ saw no conflict" }
+      - { key: c, text: "The counts ran on a lagging replica, so both saw 2 accounts" }
+      - { key: d, text: "REPEATABLE READ should have failed req-9, so this is a Postgres bug" }
+    answer: b
+    explanation: >-
+      Both counted 2 and each disabled a different account. Different rows, so nothing was
+      overwritten and REPEATABLE READ had no conflict to report: this is write skew. Use
+      SERIALIZABLE with retries, which fails one of them, or lock the merchant row FOR UPDATE
+      before counting.
+
+  - slug: concurrency-skip-locked-no-txn
+    kind: diff
+    level: hard
+    prompt: "After a cleanup, two workers sometimes run the same job, though the claim uses FOR UPDATE SKIP LOCKED. Why?"
+    evidence:
+      - " async def claim_job(pool):"
+      - "-    async with pool.acquire() as conn, conn.transaction():"
+      - "+    async with pool.acquire() as conn:"
+      - "         row = await conn.fetchrow("
+      - '             "SELECT id FROM jobs WHERE status = ''ready''"'
+      - '             " LIMIT 1 FOR UPDATE SKIP LOCKED")'
+      - "         await conn.execute("
+      - '             "UPDATE jobs SET status = ''running'' WHERE id = $1",'
+      - '             row["id"])'
+    options:
+      - { key: a, text: "With no transaction, each statement commits, so the lock ends at once" }
+      - { key: b, text: "SKIP LOCKED lets a second worker read a row that another has locked" }
+      - { key: c, text: "FOR UPDATE with LIMIT 1 locks nothing, so every worker gets the row" }
+      - { key: d, text: "asyncpg pools strip FOR UPDATE from queries on pooled connections" }
+    answer: a
+    explanation: >-
+      Outside conn.transaction(), asyncpg runs each statement in its own transaction: the row
+      lock ends as soon as the SELECT returns, so another worker can pick the same job before the
+      UPDATE. SKIP LOCKED does skip locked rows; this one just isn't locked any more. Put the
+      transaction back, or claim with one UPDATE ... RETURNING.
+
+  - slug: concurrency-blocking-chain
+    kind: graph
+    level: hard
+    prompt: "Fee updates are piling up behind one merchant row. Which session do you deal with first?"
+    evidence:
+      - "pid   blocked_by        wait_event     state   xact_age"
+      - "3301  {}                               active  00:06:40"
+      - "3310  {3301}            transactionid  active  00:06:12"
+      - "3314  {3310}            tuple          active  00:05:58"
+      - "3318  {3310,3314}       tuple          active  00:05:41"
+      - "3322  {3310,3314,3318}  tuple          active  00:05:30"
+      - "3301 query: UPDATE merchants SET fee_plan = ... (fee backfill)"
+    options:
+      - { key: a, text: "3310: three sessions wait on it, the most of any" }
+      - { key: b, text: "3301: everything waits on it, directly or through 3310" }
+      - { key: c, text: "None: it's a deadlock, so Postgres will cancel one" }
+      - { key: d, text: "3322: the newest one, so cancelling it is safe" }
+    answer: b
+    explanation: >-
+      3310 blocks the others but is itself waiting on 3301's transaction; cancel it and the next
+      in line takes its place. 3301 waits on nothing, so there's no cycle and no deadlock. Deal
+      with the backfill: let it finish or cancel it, then rerun it in small batches.

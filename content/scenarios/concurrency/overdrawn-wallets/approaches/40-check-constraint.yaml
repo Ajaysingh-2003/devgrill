@@ -13,6 +13,10 @@ pros:
   - A last line of defence that no code path can get around
 cons:
   - "The race is still there: the loser fails with a server error"
+  - "NOT VALID leaves wallets already overdrawn below zero, and every later update to them fails"
 fails_probes: [steady-traffic]
+# Correctness tops up and pays from random wallets: one the incident overdrew can't be updated
+# any more (the constraint holds on every new row version), so it fails on some runs only.
+may_fail_probes: [correctness]
 match:
   diff: "CHECK"
