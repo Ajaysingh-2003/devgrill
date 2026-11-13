@@ -125,18 +125,30 @@ test("the phone budget: route JS, tap response, and slow 4G (phase gate)", async
       uploadThroughput: (750 * 1024) / 8,
     });
   }
-  /** The JS a fresh load of `url` ships, gzipped (PLAN Phase 9 gate: 180 KB per route). */
+  /**
+   * The JS a fresh load of `url` needs, gzipped (PLAN Phase 9 gate: 180 KB per route): every
+   * script loaded by the page's load event. Later scripts are Next prefetching other routes
+   * in idle time, which isn't this route's cost (and on a fast machine finishes sooner).
+   */
   async function routeJs(url: string): Promise<{ page: Page; kb: number; ms: number }> {
     const fresh = await context.newPage();
     const sizes = new Map<string, number>();
-    fresh.on("response", async (res) => {
-      if (res.request().resourceType() !== "script" || !res.ok()) return;
-      sizes.set(res.url(), gzipSync(await res.body()).length);
+    const reads: Promise<void>[] = [];
+    let counting = true;
+    fresh.on("response", (res) => {
+      if (!counting || res.request().resourceType() !== "script" || !res.ok()) return;
+      reads.push(
+        res.body().then(
+          (body) => void sizes.set(res.url(), gzipSync(body).length),
+          () => undefined,
+        ),
+      );
     });
     await asPhone(fresh);
     const started = Date.now();
-    await fresh.goto(url);
-    await fresh.waitForLoadState("networkidle");
+    await fresh.goto(url, { waitUntil: "load" });
+    counting = false;
+    await Promise.all(reads);
     const kb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1024;
     console.log(`${new URL(url).pathname}: ${kb.toFixed(1)} KB gz JS in ${sizes.size} files`);
     return { page: fresh, kb, ms: Date.now() - started };
