@@ -58,7 +58,12 @@ class Profile(Base):
 
 
 class Entitlement(Base):
-    """Plan limits per user. Everyone is on the free defaults until billing (phase 9)."""
+    """A user's plan and limit overrides (ADR 013, ADR 025).
+
+    Everyone starts on free. Until billing (Track H) only an admin changes a plan, granting Pro
+    to founders, playtesters and cohorts; `granted_by` and `note` say who and why. A plan past
+    `valid_until` counts as free (the row is kept, so the grant's history stays readable).
+    """
 
     __tablename__ = "entitlements"
 
@@ -66,4 +71,7 @@ class Entitlement(Base):
     plan: Mapped[Plan] = mapped_column(pg_enum(Plan, "plan"), server_default=Plan.FREE.value)
     limits: Mapped[JsonObject]
     valid_until: Mapped[Timestamp | None]
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(user_fk(ondelete="SET NULL"), index=True)
+    note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[CreatedAt]
+    updated_at: Mapped[UpdatedAt]

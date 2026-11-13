@@ -291,17 +291,23 @@ ADMIN_ROUTES = [
     ("GET", "/v1/admin/feedback"),
     ("GET", "/v1/admin/users"),
     ("PUT", "/v1/admin/users/{user_id}/roles"),
+    ("PUT", "/v1/admin/users/{user_id}/plan"),
+    ("POST", "/v1/admin/plans/grants"),
+    ("GET", "/v1/admin/plans"),
     ("GET", "/v1/admin/audit"),
 ]
 #: What an admin gets with these test inputs (a random id is a 404).
 ADMIN_OK = {
     "/v1/admin/approach-candidates/{candidate_id}": 404,
     "/v1/admin/users/{user_id}/roles": 404,
+    "/v1/admin/users/{user_id}/plan": 404,
 }
 ADMIN_BODY = {
     "/v1/admin/approach-candidates/{candidate_id}": {"status": "dismissed"},
     "/v1/admin/scenarios/{slug}/actions/{action}": {},
     "/v1/admin/users/{user_id}/roles": {"roles": []},
+    "/v1/admin/users/{user_id}/plan": {"plan": "pro", "note": "authz test"},
+    "/v1/admin/plans/grants": {"plan": "pro", "note": "authz test", "handles": ["nobody-here"]},
 }
 ADMIN_QUERY = {"/v1/admin/users": "?q=ro"}
 

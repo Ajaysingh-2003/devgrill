@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AbandonAttemptData, AbandonAttemptErrors, AbandonAttemptResponses, AdminAiCostsData, AdminAiCostsErrors, AdminAiCostsResponses, AdminAnalyticsData, AdminAnalyticsErrors, AdminAnalyticsResponses, AdminApproachCandidatesData, AdminApproachCandidatesErrors, AdminApproachCandidatesResponses, AdminAuditData, AdminAuditErrors, AdminAuditResponses, AdminFeedbackData, AdminFeedbackErrors, AdminFeedbackResponses, AdminMeData, AdminMeErrors, AdminMeResponses, AdminReviewCandidateData, AdminReviewCandidateErrors, AdminReviewCandidateResponses, AdminScenarioActionData, AdminScenarioActionErrors, AdminScenarioActionResponses, AdminScenarioReportData, AdminScenarioReportErrors, AdminScenarioReportResponses, AdminScenariosData, AdminScenariosErrors, AdminScenariosResponses, AdminSetRolesData, AdminSetRolesErrors, AdminSetRolesResponses, AdminUsersData, AdminUsersErrors, AdminUsersResponses, AnswerCardData, AnswerCardErrors, AnswerCardResponses, AnswerCaseFileData, AnswerCaseFileErrors, AnswerCaseFileResponses, AttemptEventsData, AttemptEventsErrors, AttemptEventsResponses, CacheInsightsData, CacheInsightsErrors, CacheInsightsResponses, CalibrationDeckData, CalibrationDeckErrors, CalibrationDeckResponses, CanPlayData, CanPlayErrors, CanPlayResponses, ClaimGuestData, ClaimGuestErrors, ClaimGuestResponses, CreateGuestTokenData, CreateGuestTokenErrors, CreateGuestTokenResponses, CreateWsTicketData, CreateWsTicketErrors, CreateWsTicketResponses, DailyChallengeData, DailyChallengeErrors, DailyChallengeResponses, DbInsightsData, DbInsightsErrors, DbInsightsResponses, DbQueryData, DbQueryErrors, DbQueryResponses, DeclareMitigatedData, DeclareMitigatedErrors, DeclareMitigatedResponses, DeployChangesData, DeployChangesErrors, DeployChangesResponses, DeployData, DeployErrors, DeployResponses, ExportMeData, ExportMeErrors, ExportMeResponses, ExtendAttemptData, ExtendAttemptErrors, ExtendAttemptResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetApproachesData, GetApproachesErrors, GetApproachesResponses, GetAttemptData, GetAttemptErrors, GetAttemptResponses, GetCaseEvidenceData, GetCaseEvidenceErrors, GetCaseEvidenceResponses, GetCaseFileData, GetCaseFileErrors, GetCaseFileResponses, GetDebriefData, GetDebriefErrors, GetDebriefResponses, GetDrillFeedbackData, GetDrillFeedbackErrors, GetDrillFeedbackResponses, GetMeData, GetMeErrors, GetMeResponses, GetPostmortemData, GetPostmortemErrors, GetPostmortemResponses, GetScenarioData, GetScenarioErrors, GetScenarioResponses, GetTrackData, GetTrackErrors, GetTrackResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, HealthzData, HealthzResponses, ListCaseFilesData, ListCaseFilesErrors, ListCaseFilesResponses, ListDeploysData, ListDeploysErrors, ListDeploysResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListHintsData, ListHintsErrors, ListHintsResponses, ListScenariosData, ListScenariosErrors, ListScenariosResponses, ListTracksData, ListTracksErrors, ListTracksResponses, MyAttemptsData, MyAttemptsErrors, MyAttemptsResponses, MyLeaveData, MyLeaveErrors, MyLeaveResponses, MyProgressData, MyProgressErrors, MyProgressResponses, MyRatingsData, MyRatingsErrors, MyRatingsResponses, MyStreakData, MyStreakErrors, MyStreakResponses, MyUsageData, MyUsageErrors, MyUsageResponses, NudgeData, NudgeErrors, NudgeResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PauseEmailsData, PauseEmailsErrors, PauseEmailsResponses, PostMessageData, PostMessageErrors, PostMessageResponses, PublicProfileData, PublicProfileErrors, PublicProfileResponses, QuickfireDeckData, QuickfireDeckErrors, QuickfireDeckResponses, ReadFileData, ReadFileErrors, ReadFileResponses, ReadyzData, ReadyzErrors, ReadyzResponses, ResetAttemptData, ResetAttemptErrors, ResetAttemptResponses, RestartServiceData, RestartServiceErrors, RestartServiceResponses, ReviewCaseFileData, ReviewCaseFileErrors, ReviewCaseFileResponses, ReviewPostmortemData, ReviewPostmortemErrors, ReviewPostmortemResponses, RollbackData, RollbackErrors, RollbackResponses, SandboxStatusData, SandboxStatusErrors, SandboxStatusResponses, SaveDrillFeedbackData, SaveDrillFeedbackErrors, SaveDrillFeedbackResponses, SavePostmortemData, SavePostmortemErrors, SavePostmortemResponses, SetLeaveData, SetLeaveErrors, SetLeaveResponses, ShareCardData, ShareCardErrors, ShareCardResponses, StartAttemptData, StartAttemptErrors, StartAttemptResponses, SubmitPostmortemData, SubmitPostmortemErrors, SubmitPostmortemResponses, TakeHintData, TakeHintErrors, TakeHintResponses, TouchAttemptData, TouchAttemptErrors, TouchAttemptResponses, VerifyAttemptData, VerifyAttemptErrors, VerifyAttemptResponses, WeeklyChallengeData, WeeklyChallengeErrors, WeeklyChallengeResponses, WriteFileData, WriteFileErrors, WriteFileResponses } from './types.gen';
+import type { AbandonAttemptData, AbandonAttemptErrors, AbandonAttemptResponses, AdminAiCostsData, AdminAiCostsErrors, AdminAiCostsResponses, AdminAnalyticsData, AdminAnalyticsErrors, AdminAnalyticsResponses, AdminApproachCandidatesData, AdminApproachCandidatesErrors, AdminApproachCandidatesResponses, AdminAuditData, AdminAuditErrors, AdminAuditResponses, AdminFeedbackData, AdminFeedbackErrors, AdminFeedbackResponses, AdminGrantManyData, AdminGrantManyErrors, AdminGrantManyResponses, AdminMeData, AdminMeErrors, AdminMeResponses, AdminPlansData, AdminPlansErrors, AdminPlansResponses, AdminReviewCandidateData, AdminReviewCandidateErrors, AdminReviewCandidateResponses, AdminScenarioActionData, AdminScenarioActionErrors, AdminScenarioActionResponses, AdminScenarioReportData, AdminScenarioReportErrors, AdminScenarioReportResponses, AdminScenariosData, AdminScenariosErrors, AdminScenariosResponses, AdminSetPlanData, AdminSetPlanErrors, AdminSetPlanResponses, AdminSetRolesData, AdminSetRolesErrors, AdminSetRolesResponses, AdminUsersData, AdminUsersErrors, AdminUsersResponses, AnswerCardData, AnswerCardErrors, AnswerCardResponses, AnswerCaseFileData, AnswerCaseFileErrors, AnswerCaseFileResponses, AttemptEventsData, AttemptEventsErrors, AttemptEventsResponses, CacheInsightsData, CacheInsightsErrors, CacheInsightsResponses, CalibrationDeckData, CalibrationDeckErrors, CalibrationDeckResponses, CanPlayData, CanPlayErrors, CanPlayResponses, ClaimGuestData, ClaimGuestErrors, ClaimGuestResponses, CreateGuestTokenData, CreateGuestTokenErrors, CreateGuestTokenResponses, CreateWsTicketData, CreateWsTicketErrors, CreateWsTicketResponses, DailyChallengeData, DailyChallengeErrors, DailyChallengeResponses, DbInsightsData, DbInsightsErrors, DbInsightsResponses, DbQueryData, DbQueryErrors, DbQueryResponses, DeclareMitigatedData, DeclareMitigatedErrors, DeclareMitigatedResponses, DeployChangesData, DeployChangesErrors, DeployChangesResponses, DeployData, DeployErrors, DeployResponses, ExportMeData, ExportMeErrors, ExportMeResponses, ExtendAttemptData, ExtendAttemptErrors, ExtendAttemptResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetApproachesData, GetApproachesErrors, GetApproachesResponses, GetAttemptData, GetAttemptErrors, GetAttemptResponses, GetCaseEvidenceData, GetCaseEvidenceErrors, GetCaseEvidenceResponses, GetCaseFileData, GetCaseFileErrors, GetCaseFileResponses, GetDebriefData, GetDebriefErrors, GetDebriefResponses, GetDrillFeedbackData, GetDrillFeedbackErrors, GetDrillFeedbackResponses, GetMeData, GetMeErrors, GetMeResponses, GetPostmortemData, GetPostmortemErrors, GetPostmortemResponses, GetScenarioData, GetScenarioErrors, GetScenarioResponses, GetTrackData, GetTrackErrors, GetTrackResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, HealthzData, HealthzResponses, ListCaseFilesData, ListCaseFilesErrors, ListCaseFilesResponses, ListDeploysData, ListDeploysErrors, ListDeploysResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListHintsData, ListHintsErrors, ListHintsResponses, ListPlansData, ListPlansErrors, ListPlansResponses, ListScenariosData, ListScenariosErrors, ListScenariosResponses, ListTracksData, ListTracksErrors, ListTracksResponses, MyAttemptsData, MyAttemptsErrors, MyAttemptsResponses, MyLeaveData, MyLeaveErrors, MyLeaveResponses, MyPlanData, MyPlanErrors, MyPlanResponses, MyProgressData, MyProgressErrors, MyProgressResponses, MyRatingsData, MyRatingsErrors, MyRatingsResponses, MyStreakData, MyStreakErrors, MyStreakResponses, MyUsageData, MyUsageErrors, MyUsageResponses, NudgeData, NudgeErrors, NudgeResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PauseEmailsData, PauseEmailsErrors, PauseEmailsResponses, PostMessageData, PostMessageErrors, PostMessageResponses, PublicProfileData, PublicProfileErrors, PublicProfileResponses, QuickfireDeckData, QuickfireDeckErrors, QuickfireDeckResponses, ReadFileData, ReadFileErrors, ReadFileResponses, ReadyzData, ReadyzErrors, ReadyzResponses, ResetAttemptData, ResetAttemptErrors, ResetAttemptResponses, RestartServiceData, RestartServiceErrors, RestartServiceResponses, ReviewCaseFileData, ReviewCaseFileErrors, ReviewCaseFileResponses, ReviewPostmortemData, ReviewPostmortemErrors, ReviewPostmortemResponses, RollbackData, RollbackErrors, RollbackResponses, SandboxStatusData, SandboxStatusErrors, SandboxStatusResponses, SaveDrillFeedbackData, SaveDrillFeedbackErrors, SaveDrillFeedbackResponses, SavePostmortemData, SavePostmortemErrors, SavePostmortemResponses, SetLeaveData, SetLeaveErrors, SetLeaveResponses, ShareCardData, ShareCardErrors, ShareCardResponses, StartAttemptData, StartAttemptErrors, StartAttemptResponses, SubmitPostmortemData, SubmitPostmortemErrors, SubmitPostmortemResponses, TakeHintData, TakeHintErrors, TakeHintResponses, TouchAttemptData, TouchAttemptErrors, TouchAttemptResponses, VerifyAttemptData, VerifyAttemptErrors, VerifyAttemptResponses, WeeklyChallengeData, WeeklyChallengeErrors, WeeklyChallengeResponses, WriteFileData, WriteFileErrors, WriteFileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -87,6 +87,28 @@ export const adminFeedback = <ThrowOnError extends boolean = false>(options?: Op
 export const adminMe = <ThrowOnError extends boolean = false>(options?: Options<AdminMeData, ThrowOnError>): RequestResult<AdminMeResponses, AdminMeErrors, ThrowOnError> => (options?.client ?? client).get<AdminMeResponses, AdminMeErrors, ThrowOnError>({ url: '/v1/admin/me', ...options });
 
 /**
+ * Admin Plans
+ *
+ * Everyone on a plan other than free, newest change first; expired grants show as such.
+ */
+export const adminPlans = <ThrowOnError extends boolean = false>(options?: Options<AdminPlansData, ThrowOnError>): RequestResult<AdminPlansResponses, AdminPlansErrors, ThrowOnError> => (options?.client ?? client).get<AdminPlansResponses, AdminPlansErrors, ThrowOnError>({ url: '/v1/admin/plans', ...options });
+
+/**
+ * Admin Grant Many
+ *
+ * The same grant for up to 50 handles at once (a playtest group). Handles that haven't
+ * signed in yet are listed back, and nothing is granted to them.
+ */
+export const adminGrantMany = <ThrowOnError extends boolean = false>(options: Options<AdminGrantManyData, ThrowOnError>): RequestResult<AdminGrantManyResponses, AdminGrantManyErrors, ThrowOnError> => (options.client ?? client).post<AdminGrantManyResponses, AdminGrantManyErrors, ThrowOnError>({
+    url: '/v1/admin/plans/grants',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Admin Scenarios
  *
  * Every scenario in any status, with attempt counts.
@@ -120,6 +142,20 @@ export const adminScenarioReport = <ThrowOnError extends boolean = false>(option
  * Support lookup by handle or display name (prefix, case-insensitive), at most 20.
  */
 export const adminUsers = <ThrowOnError extends boolean = false>(options: Options<AdminUsersData, ThrowOnError>): RequestResult<AdminUsersResponses, AdminUsersErrors, ThrowOnError> => (options.client ?? client).get<AdminUsersResponses, AdminUsersErrors, ThrowOnError>({ url: '/v1/admin/users', ...options });
+
+/**
+ * Admin Set Plan
+ *
+ * Grant a plan (Pro until a day, or for good) or take it away (free). Audited.
+ */
+export const adminSetPlan = <ThrowOnError extends boolean = false>(options: Options<AdminSetPlanData, ThrowOnError>): RequestResult<AdminSetPlanResponses, AdminSetPlanErrors, ThrowOnError> => (options.client ?? client).put<AdminSetPlanResponses, AdminSetPlanErrors, ThrowOnError>({
+    url: '/v1/admin/users/{user_id}/plan',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Admin Set Roles
@@ -607,6 +643,13 @@ export const finishOnboarding = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * My Plan
+ *
+ * The caller's plan, its limits, and how much of each is used in its current period.
+ */
+export const myPlan = <ThrowOnError extends boolean = false>(options?: Options<MyPlanData, ThrowOnError>): RequestResult<MyPlanResponses, MyPlanErrors, ThrowOnError> => (options?.client ?? client).get<MyPlanResponses, MyPlanErrors, ThrowOnError>({ url: '/v1/me/plan', ...options });
+
+/**
  * My Progress
  *
  * Solved and attempted counts and mastery per track and topic.
@@ -640,6 +683,13 @@ export const myUsage = <ThrowOnError extends boolean = false>(options?: Options<
  * One card per track for the optional calibration (skippable).
  */
 export const calibrationDeck = <ThrowOnError extends boolean = false>(options?: Options<CalibrationDeckData, ThrowOnError>): RequestResult<CalibrationDeckResponses, CalibrationDeckErrors, ThrowOnError> => (options?.client ?? client).get<CalibrationDeckResponses, CalibrationDeckErrors, ThrowOnError>({ url: '/v1/onboarding/calibration', ...options });
+
+/**
+ * List Plans
+ *
+ * What the free plan and Pro include (public).
+ */
+export const listPlans = <ThrowOnError extends boolean = false>(options?: Options<ListPlansData, ThrowOnError>): RequestResult<ListPlansResponses, ListPlansErrors, ThrowOnError> => (options?.client ?? client).get<ListPlansResponses, ListPlansErrors, ThrowOnError>({ url: '/v1/plans', ...options });
 
 /**
  * Answer Card

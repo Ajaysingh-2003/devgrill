@@ -117,6 +117,10 @@ export type AdminUser = {
      */
     plan: string;
     /**
+     * Plan Until
+     */
+    plan_until?: string | null;
+    /**
      * Roles
      */
     roles: Array<string>;
@@ -205,6 +209,34 @@ export type AiFeatureCostOut = {
      * P95 Latency Ms
      */
     p95_latency_ms: number | null;
+};
+
+/**
+ * AllowanceOut
+ *
+ * One limit and how much of it is used in its current period (resets_at: None for ever).
+ */
+export type AllowanceOut = {
+    /**
+     * Key
+     */
+    key: 'live_starts' | 'sandbox_minutes' | 'ai_messages' | 'postmortem_reviews';
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Period
+     */
+    period: 'day' | 'week' | 'ever';
+    /**
+     * Resets At
+     */
+    resets_at: string | null;
+    /**
+     * Used
+     */
+    used: number;
 };
 
 /**
@@ -1896,6 +1928,29 @@ export type MitigationOut = {
 };
 
 /**
+ * MyPlanOut
+ */
+export type MyPlanOut = {
+    /**
+     * Allowances
+     */
+    allowances: Array<AllowanceOut>;
+    limits: PlanLimitsOut;
+    /**
+     * On Sale
+     */
+    on_sale: boolean;
+    /**
+     * Tier
+     */
+    tier: 'free' | 'pro' | 'team';
+    /**
+     * Valid Until
+     */
+    valid_until: string | null;
+};
+
+/**
  * NextDrillOut
  */
 export type NextDrillOut = {
@@ -1975,6 +2030,200 @@ export type PageOut = {
 };
 
 /**
+ * PlanGrantIn
+ *
+ * Give a user a plan until the end of `until` (India time), or for good; free takes a
+ * grant away. `note` says why (playtester, founder, a cohort) and goes in the audit log.
+ */
+export type PlanGrantIn = {
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Plan
+     */
+    plan: 'free' | 'pro';
+    /**
+     * Until
+     */
+    until?: string | null;
+};
+
+/**
+ * PlanGrantManyIn
+ */
+export type PlanGrantManyIn = {
+    /**
+     * Handles
+     */
+    handles: Array<string>;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Plan
+     */
+    plan: 'free' | 'pro';
+    /**
+     * Until
+     */
+    until?: string | null;
+};
+
+/**
+ * PlanGrantManyOut
+ */
+export type PlanGrantManyOut = {
+    /**
+     * Granted
+     */
+    granted: Array<string>;
+    /**
+     * Unknown
+     */
+    unknown: Array<string>;
+};
+
+/**
+ * PlanGrantOut
+ */
+export type PlanGrantOut = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Granted By
+     */
+    granted_by: string | null;
+    /**
+     * Handle
+     */
+    handle: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Plan
+     */
+    plan: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * User Id
+     */
+    user_id: string;
+    /**
+     * Valid Until
+     */
+    valid_until: string | null;
+};
+
+/**
+ * PlanLimitsOut
+ *
+ * A plan's limits (ADR 013), straight from the code the API enforces.
+ */
+export type PlanLimitsOut = {
+    /**
+     * Ai Messages Per Day
+     */
+    ai_messages_per_day: number;
+    /**
+     * Concurrent Sandboxes
+     */
+    concurrent_sandboxes: number;
+    /**
+     * Extend Minutes
+     */
+    extend_minutes: number;
+    /**
+     * Idle Minutes
+     */
+    idle_minutes: number;
+    /**
+     * Live Access
+     */
+    live_access: 'tutorial' | 'free' | 'all';
+    /**
+     * Live Starts
+     */
+    live_starts: number;
+    /**
+     * Live Starts Period
+     */
+    live_starts_period: 'day' | 'week' | 'ever';
+    /**
+     * Max Extends
+     */
+    max_extends: number;
+    /**
+     * Postmortem Reviews
+     */
+    postmortem_reviews: number;
+    /**
+     * Postmortem Reviews Period
+     */
+    postmortem_reviews_period: 'day' | 'week' | 'ever';
+    /**
+     * Sandbox Minutes
+     */
+    sandbox_minutes: number;
+    /**
+     * Sandbox Minutes Period
+     */
+    sandbox_minutes_period: 'day' | 'week' | 'ever';
+    /**
+     * Ttl Minutes
+     */
+    ttl_minutes: number;
+};
+
+/**
+ * PlanOut
+ */
+export type PlanOut = {
+    limits: PlanLimitsOut;
+    /**
+     * Tier
+     */
+    tier: 'free' | 'pro';
+};
+
+/**
+ * PlansOut
+ *
+ * The plans page: what each plan includes. Nothing is on sale until billing (Track H).
+ */
+export type PlansOut = {
+    /**
+     * Free Live Drills
+     */
+    free_live_drills: number;
+    /**
+     * Live Drills
+     */
+    live_drills: number;
+    /**
+     * On Sale
+     */
+    on_sale: boolean;
+    /**
+     * Plans
+     */
+    plans: Array<PlanOut>;
+};
+
+/**
  * PlayCheckOut
  *
  * Can the caller start this scenario now? The same rules as starting it (ADR 013).
@@ -2004,6 +2253,10 @@ export type PlayCheckOut = {
      * Tier
      */
     tier: 'guest' | 'free' | 'pro' | 'team';
+    /**
+     * Upgrade
+     */
+    upgrade?: boolean;
 };
 
 /**
@@ -2093,6 +2346,10 @@ export type PostmortemReviewOut = {
      * Total
      */
     total?: number | null;
+    /**
+     * Upgrade
+     */
+    upgrade?: boolean;
 };
 
 /**
@@ -2253,6 +2510,10 @@ export type Problem = {
      * Type
      */
     type?: string;
+    /**
+     * Upgrade
+     */
+    upgrade?: boolean | null;
 };
 
 /**
@@ -3815,6 +4076,134 @@ export type AdminMeResponses = {
 
 export type AdminMeResponse = AdminMeResponses[keyof AdminMeResponses];
 
+export type AdminPlansData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/admin/plans';
+};
+
+export type AdminPlansErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type AdminPlansError = AdminPlansErrors[keyof AdminPlansErrors];
+
+export type AdminPlansResponses = {
+    /**
+     * Response Admin Plans
+     *
+     * Successful Response
+     */
+    200: Array<PlanGrantOut>;
+};
+
+export type AdminPlansResponse = AdminPlansResponses[keyof AdminPlansResponses];
+
+export type AdminGrantManyData = {
+    body: PlanGrantManyIn;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/admin/plans/grants';
+};
+
+export type AdminGrantManyErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type AdminGrantManyError = AdminGrantManyErrors[keyof AdminGrantManyErrors];
+
+export type AdminGrantManyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlanGrantManyOut;
+};
+
+export type AdminGrantManyResponse = AdminGrantManyResponses[keyof AdminGrantManyResponses];
+
 export type AdminScenariosData = {
     body?: never;
     headers?: {
@@ -4101,6 +4490,74 @@ export type AdminUsersResponses = {
 };
 
 export type AdminUsersResponse = AdminUsersResponses[keyof AdminUsersResponses];
+
+export type AdminSetPlanData = {
+    body: PlanGrantIn;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/v1/admin/users/{user_id}/plan';
+};
+
+export type AdminSetPlanErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type AdminSetPlanError = AdminSetPlanErrors[keyof AdminSetPlanErrors];
+
+export type AdminSetPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminUser;
+};
+
+export type AdminSetPlanResponse = AdminSetPlanResponses[keyof AdminSetPlanResponses];
 
 export type AdminSetRolesData = {
     body: RolesIn;
@@ -7727,6 +8184,69 @@ export type FinishOnboardingResponses = {
 
 export type FinishOnboardingResponse = FinishOnboardingResponses[keyof FinishOnboardingResponses];
 
+export type MyPlanData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/me/plan';
+};
+
+export type MyPlanErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type MyPlanError = MyPlanErrors[keyof MyPlanErrors];
+
+export type MyPlanResponses = {
+    /**
+     * Successful Response
+     */
+    200: MyPlanOut;
+};
+
+export type MyPlanResponse = MyPlanResponses[keyof MyPlanResponses];
+
 export type MyProgressData = {
     body?: never;
     headers?: {
@@ -8049,6 +8569,63 @@ export type CalibrationDeckResponses = {
 };
 
 export type CalibrationDeckResponse = CalibrationDeckResponses[keyof CalibrationDeckResponses];
+
+export type ListPlansData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/plans';
+};
+
+export type ListPlansErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type ListPlansError = ListPlansErrors[keyof ListPlansErrors];
+
+export type ListPlansResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlansOut;
+};
+
+export type ListPlansResponse = ListPlansResponses[keyof ListPlansResponses];
 
 export type AnswerCardData = {
     body: QuickfireAnswerIn;

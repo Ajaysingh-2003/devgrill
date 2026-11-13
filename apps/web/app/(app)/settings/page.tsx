@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getMe, myLeave } from "@devgrill/api-client";
+import { getMe, myLeave, myPlan } from "@devgrill/api-client";
 import { MotionSetting, ThemeSwitch } from "@devgrill/ui/components/devgrill/theme-controls";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
@@ -11,19 +11,34 @@ import { LeaveSettings } from "./leave-settings";
 import { ProModeSwitch } from "./pro-mode-switch";
 import { PublicProfileSwitch } from "./public-profile-switch";
 import { YourData } from "./your-data";
+import { YourPlan } from "./your-plan";
 
 export const metadata: Metadata = { title: "Settings" };
 
 async function Preferences() {
   await requireSession("/settings");
   const client = await api();
-  const [me, leave] = await Promise.all([unwrap(getMe({ client })), unwrap(myLeave({ client }))]);
+  const [me, leave, plan] = await Promise.all([
+    unwrap(getMe({ client })),
+    unwrap(myLeave({ client })),
+    unwrap(myPlan({ client })),
+  ]);
   // The player's own calendar day (leave is booked in it).
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me.prefs.timezone ?? "Asia/Kolkata" }).format(
     new Date(),
   );
   return (
     <>
+      <section
+        id="plan"
+        aria-labelledby="plan-title"
+        className="flex scroll-mt-20 flex-col gap-3 rounded-md border border-border bg-surface p-5"
+      >
+        <h2 id="plan-title" className="text-body font-semibold text-fg">
+          Your plan
+        </h2>
+        <YourPlan plan={plan} />
+      </section>
       <section
         aria-labelledby="appearance"
         className="flex flex-col gap-3 rounded-md border border-border bg-surface p-5"

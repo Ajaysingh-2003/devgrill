@@ -138,6 +138,28 @@ def limits_for(tier: Tier, overrides: dict[str, Any] | None = None) -> PlanLimit
     return DEFAULT_LIMITS[tier].with_overrides(overrides)
 
 
+#: Refusals that Pro's default limits lift (ADR 025): the drill isn't in the free plan, the
+#: free plays, time or AI allowance ran out, or free play is paused (Pro isn't budgeted).
+PRO_LIFTS: Final = frozenset(
+    {
+        "upgrade_required",
+        "quota_exceeded",
+        "budget_paused",
+        "ai_allowance",
+        "reviews_not_in_plan",
+    }
+)
+
+
+def upgrade_helps(tier: Tier, refusal: str | None) -> bool:
+    """Should this refusal mention Pro? Only for the free plan, and only when Pro lifts it.
+
+    Guests are asked to sign in instead (free comes first); Pro and team never see a prompt;
+    and nothing suggests Pro for what it doesn't change (one live drill at a time, capacity).
+    """
+    return tier == "free" and refusal in PRO_LIFTS
+
+
 # ---------------------------------------------------------------------------- periods
 
 

@@ -440,29 +440,40 @@ async def _review(
     if status == "failed":
         return PostmortemReviewOut(status="failed", detail=(last or {}).get("detail"))
     return PostmortemReviewOut(
-        status="unavailable", detail=(last or {}).get("detail") or "Not reviewed."
+        status="unavailable",
+        detail=(last or {}).get("detail") or "Not reviewed.",
+        upgrade=bool((last or {}).get("upgrade")),
     )
 
 
 async def _request_review(request: Request, session: Any, attempt: Attempt) -> None:
     """Ask the worker to grade the postmortem, or record why it won't be."""
 
-    async def note(status: str, detail: str | None = None) -> None:
-        await repo.add_event(session, attempt.id, "review", {"status": status, "detail": detail})
+    async def note(status: str, detail: str | None = None, *, upgrade: bool = False) -> None:
+        payload: dict[str, Any] = {"status": status, "detail": detail}
+        if upgrade:
+            payload["upgrade"] = True  # the free plan's allowance; Pro lifts it (ADR 025)
+        await repo.add_event(session, attempt.id, "review", payload)
         await session.commit()
 
     if attempt.user_id is None:
         return await note("unavailable", "Sign in to get your write-ups reviewed.")
     if not llm_of(request.app.state).enabled("grade"):
         return await note("unavailable", "Reviews are off right now. Try again later.")
-    _, limits = await _tier_and_limits(session, repo.Owner(user_id=attempt.user_id))
+    tier, limits = await _tier_and_limits(session, repo.Owner(user_id=attempt.user_id))
     if limits.postmortem_reviews == 0:
-        return await note("unavailable", "Write-up reviews aren't part of your plan.")
+        return await note(
+            "unavailable",
+            "Write-up reviews aren't part of your plan.",
+            upgrade=policy.upgrade_helps(tier, "reviews_not_in_plan"),
+        )
     since = policy.period_start(datetime.now(UTC), limits.postmortem_reviews_period)
     if await casefiles.reviews_used(session, attempt.user_id, since) >= limits.postmortem_reviews:
         period = {"day": "today", "week": "this week"}.get(limits.postmortem_reviews_period, "")
         return await note(
-            "unavailable", f"You've used your {limits.postmortem_reviews} reviews {period}."
+            "unavailable",
+            f"You've used your {limits.postmortem_reviews} reviews {period}.",
+            upgrade=policy.upgrade_helps(tier, "ai_allowance"),
         )
     await note("requested")
     try:

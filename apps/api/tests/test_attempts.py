@@ -149,6 +149,7 @@ async def test_pro_incident_needs_pro(api, seeded, auth, fake) -> None:  # type:
     await daily_is(seeded, "ttl-zero")  # the Daily is open to every plan: not this one
     denied = start(api, headers, "big-sale-meltdown")
     assert (denied.status_code, denied.json()["code"]) == (403, "upgrade_required")
+    assert denied.json()["upgrade"] is True  # Pro lifts it: the briefing links to the plans
     assert denied.headers["content-type"].startswith("application/problem+json")
     assert fake.started == []
     await make_pro(seeded, user)
@@ -162,6 +163,7 @@ async def test_one_live_attempt(api, seeded, auth, fake) -> None:  # type: ignor
     assert start(api, headers).status_code == 202
     again = start(api, headers, "pool-party")
     assert (again.status_code, again.json()["code"]) == (409, "active_attempt_exists")
+    assert "upgrade" not in again.json()  # Pro doesn't change this one: no prompt
 
 
 async def test_weekly_starts_quota(api, seeded, auth, fake) -> None:  # type: ignore[no-untyped-def]
@@ -344,6 +346,8 @@ async def test_play_check_says_what_stands_in_the_way(api, seeded, auth, fake) -
     daily = api.get("/v1/challenges/daily").json()["scenario"]["slug"]
     pro = next(s for s in ("big-sale-meltdown", "the-3am-table-lock") if s != daily)
     assert play_check(api, headers, pro)["reason"] == "upgrade_required"
+    assert play_check(api, headers, pro)["upgrade"] is True
+    assert play_check(api, {}, pro)["upgrade"] is False  # guests are asked to sign in
     # Mid-run: everything else points back at it.
     running = start(api, headers).json()["id"]
     busy = play_check(api, headers, "pool-party")
@@ -355,4 +359,5 @@ async def test_play_check_says_what_stands_in_the_way(api, seeded, auth, fake) -
     used = play_check(api, other_headers, "pool-party")
     assert used["reason"] == "quota_exceeded" and used["resets_at"] is not None
     assert used["message"] == "You've used your 3 free plays this week."
+    assert used["upgrade"] is True
     assert start(api, other_headers, "pool-party").json()["code"] == "quota_exceeded"

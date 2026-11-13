@@ -9,7 +9,7 @@ written to the audit log in the same transaction.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -18,7 +18,8 @@ from sqlalchemy import Date, cast, func, or_, select
 
 from devgrill.ai.classify import groups
 from devgrill.domain import admin as policy
-from devgrill.domain.enums import AttemptState, Role, ScenarioStatus
+from devgrill.domain.entitlements import IST
+from devgrill.domain.enums import AttemptState, Plan, Role, ScenarioStatus
 from devgrill.domain.streaks import DEFAULT_TIMEZONE
 from devgrill.infra.llm import day_start
 from devgrill.infra.models import (
@@ -33,7 +34,7 @@ from devgrill.infra.models import (
     ScenarioVersion,
     Track,
 )
-from devgrill.infra.repositories import audit
+from devgrill.infra.repositories import audit, plans
 from devgrill_api import pagination
 from devgrill_api.deps import Admin, Console, Reviewer, SessionDep, SettingsDep, UserManager
 from devgrill_api.errors import AppError
@@ -52,6 +53,10 @@ from devgrill_api.schemas import (
     DrillFeedbackSummary,
     FeedbackNote,
     LifecycleIn,
+    PlanGrantIn,
+    PlanGrantManyIn,
+    PlanGrantManyOut,
+    PlanGrantOut,
     RolesIn,
     ScenarioAnalytics,
     ValidationReportOut,
@@ -473,7 +478,7 @@ async def admin_users(
     )
     rows = (
         await session.execute(
-            select(Profile, Entitlement.plan, attempts.c.n, last.c.day)
+            select(Profile, Entitlement, attempts.c.n, last.c.day)
             .outerjoin(Entitlement, Entitlement.user_id == Profile.user_id)
             .outerjoin(attempts, attempts.c.user_id == Profile.user_id)
             .outerjoin(last, last.c.user_id == Profile.user_id)
@@ -487,19 +492,32 @@ async def admin_users(
             .limit(20)
         )
     ).all()
+    now = datetime.now(UTC)
     return [
-        AdminUser(
-            user_id=p.user_id,
-            handle=p.handle,
-            display_name=p.display_name,
-            roles=p.roles,
-            plan=str(plan or "free"),
-            attempts=int(n or 0),
-            last_active=day,
-            created_at=p.created_at,
-        )
-        for p, plan, n, day in rows
+        _admin_user(p, ent, now, attempts=int(n or 0), last_active=day) for p, ent, n, day in rows
     ]
+
+
+def _admin_user(
+    p: Profile,
+    ent: Entitlement | None,
+    now: datetime,
+    *,
+    attempts: int = 0,
+    last_active: date | None = None,
+) -> AdminUser:
+    plan = plans.effective(ent, now)
+    return AdminUser(
+        user_id=p.user_id,
+        handle=p.handle,
+        display_name=p.display_name,
+        roles=p.roles,
+        plan=plan.value,
+        plan_until=ent.valid_until if ent is not None and plan is not Plan.FREE else None,
+        attempts=attempts,
+        last_active=last_active,
+        created_at=p.created_at,
+    )
 
 
 @router.put("/users/{user_id}/roles", response_model=AdminUser)
@@ -519,16 +537,107 @@ async def admin_set_roles(
         session, user.id, "user.roles", f"user:{profile.handle}", {"from": before, "to": roles}
     )
     await session.commit()
-    return AdminUser(
+    return _admin_user(profile, await session.get(Entitlement, user_id), datetime.now(UTC))
+
+
+# ------------------------------------------------------------------- plans (ADR 025)
+
+#: The longest grant: two years. Longer ones are a decision for billing, not a console.
+MAX_GRANT_DAYS = 731
+
+
+def _grant_end(until: date | None, now: datetime) -> datetime | None:
+    """The end of `until` in India time (grants run through their last day), checked."""
+    if until is None:
+        return None
+    today = now.astimezone(IST).date()
+    if until < today:
+        raise AppError(400, "grant_in_past", "The last day can't be in the past.")
+    if until > today + timedelta(days=MAX_GRANT_DAYS):
+        raise AppError(400, "grant_too_long", "A grant can run for two years at most.")
+    return datetime.combine(until + timedelta(days=1), time(), tzinfo=IST)
+
+
+async def _grant_one(
+    session: SessionDep, actor: uuid.UUID, profile: Profile, body: PlanGrantIn, end: datetime | None
+) -> None:
+    plan = Plan(body.plan)
+    _, before = await plans.grant(
+        session,
         user_id=profile.user_id,
-        handle=profile.handle,
-        display_name=profile.display_name,
-        roles=profile.roles,
-        plan="free",
-        attempts=0,
-        last_active=None,
-        created_at=profile.created_at,
+        plan=plan,
+        valid_until=end,
+        note=body.note.strip(),
+        actor=actor,
     )
+    await audit.record(
+        session,
+        actor,
+        "user.plan",
+        f"user:{profile.handle}",
+        {
+            "from": before,
+            "to": {"plan": plan.value, "valid_until": end.isoformat() if end else None},
+            "note": body.note.strip(),
+        },
+    )
+
+
+@router.put("/users/{user_id}/plan", response_model=AdminUser)
+async def admin_set_plan(
+    user_id: uuid.UUID, body: PlanGrantIn, user: UserManager, session: SessionDep
+) -> AdminUser:
+    """Grant a plan (Pro until a day, or for good) or take it away (free). Audited."""
+    now = datetime.now(UTC)
+    end = _grant_end(body.until, now)
+    profile = await session.get(Profile, user_id)
+    if profile is None:
+        raise AppError(404, "not_found", "No such user.")
+    await _grant_one(session, user.id, profile, body, end)
+    await session.commit()
+    return _admin_user(profile, await session.get(Entitlement, user_id), now)
+
+
+@router.post("/plans/grants", response_model=PlanGrantManyOut)
+async def admin_grant_many(
+    body: PlanGrantManyIn, user: UserManager, session: SessionDep
+) -> PlanGrantManyOut:
+    """The same grant for up to 50 handles at once (a playtest group). Handles that haven't
+    signed in yet are listed back, and nothing is granted to them."""
+    end = _grant_end(body.until, datetime.now(UTC))
+    wanted = list(dict.fromkeys(h.lower() for h in body.handles))
+    found = {
+        p.handle.lower(): p
+        for p in await session.scalars(select(Profile).where(Profile.handle.in_(wanted)))
+    }
+    for handle in wanted:
+        if handle in found:
+            await _grant_one(session, user.id, found[handle], body, end)
+    await session.commit()
+    return PlanGrantManyOut(
+        granted=sorted(found[h].handle for h in wanted if h in found),
+        unknown=[h for h in wanted if h not in found],
+    )
+
+
+@router.get("/plans", response_model=list[PlanGrantOut])
+async def admin_plans(_: UserManager, session: SessionDep) -> list[PlanGrantOut]:
+    """Everyone on a plan other than free, newest change first; expired grants show as such."""
+    now = datetime.now(UTC)
+    return [
+        PlanGrantOut(
+            user_id=g.entitlement.user_id,
+            handle=g.handle,
+            display_name=g.display_name,
+            plan=g.entitlement.plan.value,
+            valid_until=g.entitlement.valid_until,
+            active=plans.effective(g.entitlement, now) is not Plan.FREE,
+            note=g.entitlement.note,
+            granted_by=g.granted_by,
+            updated_at=g.entitlement.updated_at,
+        )
+        for g in await plans.granted(session)
+    ]
 
 
 @router.get("/audit", response_model=list[AuditEntry])

@@ -20,12 +20,12 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from devgrill.domain import entitlements as policy
 from devgrill.domain.attempt import TERMINAL_STATES
-from devgrill.domain.enums import Access, AttemptState, ChallengeKind, Plan
+from devgrill.domain.enums import Access, AttemptState, ChallengeKind
 from devgrill.domain.events import visible
 from devgrill.domain.spec import ScenarioSpec
-from devgrill.infra.models import Attempt, Entitlement, SandboxSession, Scenario, ScenarioVersion
+from devgrill.infra.models import Attempt, SandboxSession, Scenario, ScenarioVersion
 from devgrill.infra.repositories import attempts as repo
-from devgrill.infra.repositories import catalog, challenges
+from devgrill.infra.repositories import catalog, challenges, plans
 from devgrill.sandbox.lifecycle import (
     SIGNAL_ABANDON,
     SIGNAL_EXTEND,
@@ -74,13 +74,7 @@ async def _tier_and_limits(
 ) -> tuple[policy.Tier, policy.PlanLimits]:
     if owner.user_id is None:
         return "guest", policy.limits_for("guest")
-    row = await session.get(Entitlement, owner.user_id)
-    now = datetime.now(UTC)
-    plan = (
-        row.plan
-        if row is not None and (row.valid_until is None or row.valid_until > now)
-        else Plan.FREE
-    )
+    plan, row = await plans.current(session, owner.user_id, datetime.now(UTC))
     tier: policy.Tier = plan.value  # type: ignore[assignment]
     return tier, policy.limits_for(tier, row.limits if row is not None else None)
 
@@ -224,6 +218,7 @@ async def can_play(
         resets_at=decision.resets_at,
         live_attempt_id=live,
         tier=tier,
+        upgrade=policy.upgrade_helps(tier, decision.refusal),
     )
 
 
@@ -267,6 +262,7 @@ async def start_attempt(
             decision.detail,
             headers=headers,
             instance=instance,
+            upgrade=policy.upgrade_helps(tier, decision.refusal),
         )
 
     try:

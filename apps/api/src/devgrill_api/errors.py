@@ -33,6 +33,8 @@ class Problem(BaseModel):
     instance: str | None = None
     code: str | None = None
     errors: list[FieldError] | None = None
+    #: True when Pro would lift this refusal (ADR 025); clients link to the plans page.
+    upgrade: bool | None = None
 
 
 def _problem(description: str) -> dict[str, Any]:
@@ -65,6 +67,7 @@ def problem_response(
     instance: str | None = None,
     errors: list[FieldError] | None = None,
     headers: dict[str, str] | None = None,
+    upgrade: bool | None = None,
 ) -> JSONResponse:
     problem = Problem(
         type=f"{PROBLEM_TYPE_BASE}{code}" if code else "about:blank",
@@ -74,6 +77,7 @@ def problem_response(
         instance=instance,
         code=code,
         errors=errors,
+        upgrade=upgrade or None,
     )
     return JSONResponse(
         problem.model_dump(exclude_none=True),
@@ -94,6 +98,7 @@ class AppError(Exception):
         *,
         headers: dict[str, str] | None = None,
         instance: str | None = None,
+        upgrade: bool = False,
     ) -> None:
         super().__init__(detail or code)
         self.status = status
@@ -103,6 +108,8 @@ class AppError(Exception):
         #: Overrides the problem's `instance` (default: the request path), e.g. to point a 409
         #: at the resource it conflicts with.
         self.instance = instance
+        #: Pro would lift this refusal: see devgrill.domain.entitlements.upgrade_helps.
+        self.upgrade = upgrade
 
 
 def _allowed_methods(request: Request) -> str:
@@ -131,6 +138,7 @@ def install_error_handlers(app: FastAPI) -> None:
             detail=exc.detail,
             instance=exc.instance or request.url.path,
             headers=exc.headers,
+            upgrade=exc.upgrade,
         )
 
     @app.exception_handler(StarletteHTTPException)

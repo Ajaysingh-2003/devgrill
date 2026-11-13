@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@devgrill/ui/components/ui/tabs";
 import { browserApi, call } from "@/lib/browser-api";
+import { UpgradeLink } from "../upgrade-link";
 import { useAction } from "../workspace/context";
 import { sinceStart } from "../workspace/model";
 
@@ -290,7 +291,7 @@ function WriteUp({ slug, result }: { slug: string; result: CaseResultOut }) {
           />
           {send.error ? (
             <p role="alert" className="text-label text-danger-text">
-              {send.error}
+              {send.error} {send.upgrade ? <UpgradeLink /> : null}
             </p>
           ) : null}
           <button
