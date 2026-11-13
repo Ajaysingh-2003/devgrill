@@ -593,8 +593,9 @@ class ApproachSpec(_Strict):
 
     `devgrill-content test --approaches` applies `steps` to a broken sandbox and checks that
     verify gives the declared outcome: `full` passes every probe, `partial` fails exactly
-    `fails_probes`, `fails` fails at least those. Cheats (`cheat: true`) are fake fixes and
-    tampering attempts that must fail verify; they are never shown to players.
+    `fails_probes` (plus any of `may_fail_probes`), `fails` fails at least those. Cheats
+    (`cheat: true`) are fake fixes and tampering attempts that must fail verify; they are never
+    shown to players.
     """
 
     schema_: Literal["devgrill/approach@1"] = Field(alias="schema")
@@ -607,6 +608,9 @@ class ApproachSpec(_Strict):
     cons: list[str] = Field(default_factory=list, max_length=6)
     #: Which probes this approach is expected to fail (for partial/fails outcomes).
     fails_probes: list[Slug] = Field(default_factory=list)
+    #: Partial approaches only: probes it fails on some runs and not others, because what it
+    #: leaves broken depends on which rows the incident (or verify's random picks) touched.
+    may_fail_probes: list[Slug] = Field(default_factory=list)
     match: ApproachMatch | None = None
     cheat: bool = False
 
@@ -618,6 +622,10 @@ class ApproachSpec(_Strict):
             raise ValueError("a partial approach names the probes it fails")
         if self.cheat and self.outcome != "fails":
             raise ValueError("a cheat must fail verify")
+        if self.may_fail_probes and self.outcome != "partial":
+            raise ValueError("only a partial approach declares probes it may fail")
+        if set(self.may_fail_probes) & set(self.fails_probes):
+            raise ValueError("a probe is either always failed or sometimes failed, not both")
         return self
 
 
