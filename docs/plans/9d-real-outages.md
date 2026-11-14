@@ -1,6 +1,6 @@
 # Wave 9D plan: Real outages
 
-- Status: **in progress**. The platform and the first outage (Cloudflare) are built; see the Log.
+- Status: **built with one outage** (Cloudflare). The owner chose (2026-11-14) to ship 9D with it and do the other three later; see the Log.
 - Replaces PLAN Phase 9 task 2 ("Weekly Outage: real-postmortem replays, weekly goal, cohort
   boards"). The owner chose an unannounced, one-off format instead of a weekly rotation.
   PLAN.md is updated when this ships.
@@ -247,3 +247,6 @@ Record each step as it lands: date, what changed, where.
 | 2026-11-14 | Screens: the modal (native dialog), the briefing's "Rebuilt from" note, the debrief's "What really happened", the profile's "Real outages fixed" | `components/real-outage/*` |
 | 2026-11-14 | Cloudflare 2019 built as `502s-everywhere`: ShopKart request filter, cart sync, the exact published regex pushed in simulate mode, the time-limit refactor in the history; fixes and checks per ADR 027. `search-pins-the-cpu` and its case file are gone | `content/scenarios/memory/502s-everywhere`, `content/faults/config/waf-rule-push` |
 | 2026-11-14 | Bug found by the drill test: the filter inspected the URL-encoded query, so `%3Cscript%3E` slipped past. It now decodes first | `shopkart/api/app/main.py` |
+| 2026-11-14 | Cloudflare drill passes locally: breaks in 6 s and stays broken; the reference fix recovers in under 1 s; every approach gets its declared verdict | `devgrill-content test 502s-everywhere --approaches` |
+| 2026-11-14 | Owner: ship 9D with this one outage; Facebook, GitLab and Knight Capital later | |
+| 2026-11-14 | Facebook 2010 started and set aside, not run in a sandbox yet: ShopKart `site_config` table, a config verifier with Facebook's error-handling flaw, `GET /delivery`, the load script's `DELIVERY`; the `config/bad-setting` fault; the `down-for-everyone` drill, with a chaos check (drop the cached setting and cut off Postgres) that only the durable fix survives | `git stash` on this machine: "9D: Facebook 2010 real outage (down-for-everyone), unfinished" |

@@ -131,7 +131,8 @@ trap without the real story.
   - The memory track lost a listed drill and a free case file (Cloudflare took over
     `search-pins-the-cpu`).
 - **Follow-ups:** the other three outages from the plan (Facebook 2010, GitLab 2017, Knight
-  Capital 2012), and analytics events for the modal (9H).
+  Capital 2012), which the owner chose to build later; the research is in
+  docs/plans/9d-outage-research.md. Analytics events for the modal (9H).
 
 ## Alternatives considered
 

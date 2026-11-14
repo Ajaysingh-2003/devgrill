@@ -84,5 +84,6 @@ docs/plans/9d-outage-research.md.
 
 ### Open
 
-- Three more outages from the plan: Facebook 2010, GitLab 2017, Knight Capital 2012.
+- Three more outages, later by the owner's choice: Facebook 2010 (started, set aside; see the plan's log), GitLab 2017, Knight Capital 2012.
+- An unrelated security advisory for opentelemetry-api 1.45.1 (CVE-2026-126360) failed the audit on this PR; OpenTelemetry moved to 1.45.2 / 0.66b2.
 - An IP lawyer in India reviews the format before the public launch (Track H).
