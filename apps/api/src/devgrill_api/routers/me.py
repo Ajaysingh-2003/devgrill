@@ -15,8 +15,8 @@ from devgrill.domain.streaks import DEFAULT_TIMEZONE
 from devgrill.infra import privacy
 from devgrill.infra.mail import verify_pause_token
 from devgrill.infra.models import Profile
-from devgrill.infra.repositories import catalog, profiles, progress, quickfire
-from devgrill_api import pagination
+from devgrill.infra.repositories import catalog, outages, profiles, progress, quickfire
+from devgrill_api import pagination, real_outages
 from devgrill_api.auth import guest
 from devgrill_api.deps import OptionalUser, SessionDep, SettingsDep, User, guest_ttl
 from devgrill_api.errors import AppError
@@ -36,6 +36,7 @@ from devgrill_api.schemas import (
     PublicProfile,
     QuickfireBestOut,
     RatingPoint,
+    RealOutageSolvedOut,
     StreakOut,
     TopicProgress,
     TrackProgressDetail,
@@ -333,6 +334,18 @@ async def public_profile(
         resolved=await progress.resolved_count(session, profile.user_id),
         ratings=await _ratings(session, profile.user_id),
         quickfire=await _quickfire_best(session, profile.user_id),
+        real_outages=[
+            RealOutageSolvedOut(
+                slug=s.outage.scenario.slug,
+                track_slug=s.outage.track_slug,
+                name=real_outages.intro(s.outage.spec).name,
+                occurred_on=s.outage.spec.occurred_on,
+                resolved_at=s.resolved_at,
+                minutes=s.minutes,
+                hints=s.hints,
+            )
+            for s in await outages.solved_by(session, profile.user_id)
+        ],
     )
 
 

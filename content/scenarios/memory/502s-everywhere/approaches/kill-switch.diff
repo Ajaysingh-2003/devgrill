@@ -1,0 +1,11 @@
+--- config/app.env
++++ config/app.env
+@@ -35,7 +35,7 @@
+ 
+ # The request filter (a small WAF): every request's path, query and body is checked against the
+ # rules in config/waf-rules.json. off switches the whole filter off at once.
+-WAF=on
++WAF=off
+ # Per-match time limit for filter rules, in milliseconds, on the guarded engine. 0 means no
+ # limit: Python's built-in re, a little faster (the matching refactor, ticket SEC-412).
+ WAF_MATCH_TIMEOUT_MS=0

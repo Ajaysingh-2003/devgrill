@@ -1900,7 +1900,9 @@ Wk:  1  2 | 3  4  5 | 6  7  8 | 9 10 11 12 | 13 14 15 16 17 | 18 19 20 | 21 22 2
 **Tasks**
 
 1. **Quick Fire** (mobile-first): card decks for every track (about 150 cards to start), 3/5-minute runs, 3 strikes, its own rating, share card.
-2. **Weekly Outage:** first 4 real-postmortem replays; weekly goal; private-cohort boards.
+2. **Real outages** (replaces the Weekly Outage; owner decision 2026-11-14, ADR 027): drills rebuilt from real
+   companies' public outage write-ups, met as a modal on a random day (Pro to play), revealed on the debrief.
+   First four: Cloudflare 2019, Facebook 2010, GitLab 2017, Knight Capital 2012. Plan: docs/plans/9d-real-outages.md.
 3. **Cohorts:** invite codes, cohort leaderboards (per-scenario "segments"), cohort admin (for colleges and bootcamps).
 4. **Share cards:** result, rating milestone, postmortem excerpt (opt-in); LinkedIn-friendly sizes.
 5. **Plans without billing:**

@@ -7,6 +7,7 @@ import { cn } from "@devgrill/ui/lib/utils";
 import { ApproachExplorer } from "@/components/approach-explorer";
 import { IncidentPageHeader } from "@/components/incident-page-header";
 import { DEMO_ID } from "@/components/workspace/ids";
+import { RealOutageReveal } from "@/components/real-outage/reveal";
 import { DrillFeedback } from "./drill-feedback";
 import { Settling } from "./settling";
 import { ShareResult } from "./share-result";
@@ -234,6 +235,8 @@ export function LiveDebrief({
             <CoachNote text={d.coach.text} replay={d.replay} />
           </section>
         ) : null}
+
+        {d.real_outage ? <RealOutageReveal outage={d.real_outage} /> : null}
 
         <section aria-labelledby="approaches-title" className="flex flex-col gap-3">
           <h2 id="approaches-title" className="text-heading-lg font-semibold tracking-tight text-fg">

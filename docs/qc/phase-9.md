@@ -59,3 +59,30 @@ Branch `phase-9b`. Decision: ADR 026.
 | Phase gate, emulated (4× CPU, 1.6 Mbps with 150 ms RTT): route JS ≤ 180 KB gz, INP < 200 ms, first card shows | `apps/web/e2e/quickfire.spec.ts` ("the phone budget") |
 
 The gate asks for a real mid-range Android over the LAN. The e2e test emulates it in Chromium. The check on a real phone is the owner's (docs/playtest).
+
+## Wave 9D: real outages (PLAN task 2, as changed by the owner)
+
+Branch `phase-9d`. Decision: ADR 027. Plan and log: docs/plans/9d-real-outages.md. Research:
+docs/plans/9d-outage-research.md.
+
+| What | Where |
+|---|---|
+| A real outage is a scenario with a `real_outage` block (company, date, symptom, retelling, timeline, what they changed, sources, takedown); Pro only, out of the Daily | `RealOutageSpec`, `scenarios.real_outage`, migration 0013 |
+| Never listed: library, search, track counts and mastery, the Daily, case files, next-drill and warm-up suggestions (`catalog.listed()`); the briefing and start open only once it has been shown to the player | `repositories/catalog.py`, `devgrill_api/real_outages.py` |
+| Shown as a modal on a random day: after a finished drill and 3 days, then every 3 to 10 days, never twice a day, never-shown first, solved never again; a new outage reaches everyone within a week | `devgrill.domain.real_outages`, `outage_schedules`, `outage_deliveries`, `/v1/me/outage-page` |
+| The modal (Pro: start; free: upgrade), the briefing's "Rebuilt from" note, the debrief's "What really happened", the profile's collection; a disclaimer on each | `components/real-outage/*` |
+| Cloudflare, 2 July 2019, rebuilt as `502s-everywhere` (replaces `search-pins-the-cpu`): ShopKart request filter with the exact published regex pushed in simulate mode, the removed time limit, cart sync | `content/scenarios/memory/502s-everywhere`, `content/faults/config/waf-rule-push` |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Scheduling and wording rules | `packages/py-core/tests/test_real_outages.py` |
+| API: hidden everywhere; the modal waits for a ready player and a due day; free gets upgrade, Pro plays; the reveal only on the debrief; the collection; console access | `apps/api/tests/test_outages.py` |
+| Browser: the modal (axe, Escape, not twice a day), Pro starts it, hidden from the library | `apps/web/e2e/real-outages.spec.ts` |
+| Drill (local sandbox, on battery): breaks in 6 s and stays broken; the reference fix recovers in under 1 s; every probe passes; every approach gets its declared verdict | `devgrill-content test 502s-everywhere --approaches` |
+
+### Open
+
+- Three more outages from the plan: Facebook 2010, GitLab 2017, Knight Capital 2012.
+- An IP lawyer in India reviews the format before the public launch (Track H).

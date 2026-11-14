@@ -73,7 +73,10 @@ def is_stale(bundle: Bundle) -> bool:
 def check_case_file(bundle: Bundle) -> tuple[list[str], bool]:
     """(problems, stale): every playable scenario ships a case file whose evidence shows its
     clues. A stale recording is only a note: it was true of the version it was recorded from,
-    and re-recording takes a sandbox."""
+    and re-recording takes a sandbox. Real outages (9D) have none: a free recorded copy would
+    give away a Pro drill that players meet only as a surprise."""
+    if bundle.scenario.real_outage is not None:
+        return [], False
     try:
         spec = load_case_spec(bundle.scenario_dir)
         evidence = load_evidence(bundle.scenario_dir)

@@ -1,0 +1,15 @@
+schema: devgrill/approach@1
+key: rollback
+name: Roll back the rule push
+outcome: partial
+idea: Roll the config back to before rule 100023. It was only simulating, so nothing it blocked is lost.
+steps:
+  - rollback_to: "storefront: sync the cart on every change"
+    service: api
+pros:
+  - The fastest safe way to stop the outage
+cons:
+  - Nothing stops the next slow rule; there is still no time limit
+fails_probes: [guard]
+match:
+  rollback: true

@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, unquote_plus
 
 import redis
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -26,7 +27,7 @@ from prometheus_client import (
 from psycopg import errors as pg_errors
 from pydantic import BaseModel, Field
 
-from app import cache, db, logging_setup, orders_queue, settings
+from app import cache, carts, db, logging_setup, orders_queue, settings, waf
 from app.logging_setup import fields
 
 logging_setup.configure()
@@ -126,6 +127,21 @@ def _route_name(request: Request) -> str:
     return getattr(route, "path", "unmatched")
 
 
+# Declared before `observe`, so it runs inside it: filtered requests are logged and timed too.
+@app.middleware("http")
+async def request_filter(request: Request, call_next: Any) -> Response:
+    """The request filter (app/waf.py): a matching block rule answers 403."""
+    # Decoded, as attackers encode: "%3Cscript%3E" is still <script>.
+    query = unquote_plus(request.url.query)
+    target = unquote(request.url.path) + (f"?{query}" if query else "")
+    body = await request.body() if request.method in ("POST", "PUT", "PATCH") else b""
+    rule = waf.inspect(request.method, request.url.path, target, body)
+    if rule is not None:
+        return JSONResponse({"error": f"blocked by rule {rule.id}"}, status_code=403)
+    response: Response = await call_next(request)
+    return response
+
+
 @app.middleware("http")
 async def observe(request: Request, call_next: Any) -> Response:
     started = time.perf_counter()
@@ -184,6 +200,15 @@ def healthz() -> dict[str, Any]:
 def readyz() -> JSONResponse:
     checks = {"database": db.healthy(), "cache": cache.healthy()}
     return JSONResponse(checks, status_code=200 if all(checks.values()) else 503)
+
+
+@app.get("/waf/status")
+def waf_status() -> dict[str, Any]:
+    """What the request filter is running: on or off, its time limit, and its rules."""
+    return waf.status()
+
+
+app.include_router(carts.router)
 
 
 @app.get("/metrics")

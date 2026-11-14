@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Select, Text, and_, case, func, select
+from sqlalchemy import ColumnElement, Select, Text, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from devgrill.domain.enums import AttemptState, Difficulty, ScenarioStatus, TrackStatus
@@ -54,10 +54,16 @@ class Stats:
     median_minutes: float | None
 
 
+def listed() -> ColumnElement[bool]:
+    """Published and in the library. Real outages (9D) are never listed, searched or counted:
+    each player meets them as a modal (devgrill.domain.real_outages)."""
+    return and_(Scenario.status == ScenarioStatus.PUBLISHED, Scenario.real_outage.is_(False))
+
+
 async def published_tracks(session: AsyncSession) -> list[TrackRow]:
     counts = (
         select(Scenario.track_id, func.count().label("n"))
-        .where(Scenario.status == ScenarioStatus.PUBLISHED)
+        .where(listed())
         .group_by(Scenario.track_id)
         .subquery()
     )
@@ -99,7 +105,7 @@ async def track_by_slug(session: AsyncSession, slug: str) -> TrackRow | None:
         await session.execute(
             select(func.count())
             .select_from(Scenario)
-            .where(Scenario.track_id == track.id, Scenario.status == ScenarioStatus.PUBLISHED)
+            .where(Scenario.track_id == track.id, listed())
         )
     ).scalar_one()
     topics = await _topics_by_track(session, [track.id])
@@ -127,7 +133,7 @@ def scenarios_query(
         .join(Track, Track.id == Scenario.track_id)
         .outerjoin(Topic, Topic.id == Scenario.topic_id)
         .outerjoin(ScenarioVersion, ScenarioVersion.id == Scenario.current_version_id)
-        .where(Scenario.status == ScenarioStatus.PUBLISHED, Track.status == TrackStatus.PUBLISHED)
+        .where(listed(), Track.status == TrackStatus.PUBLISHED)
     )
     if track_slug:
         stmt = stmt.where(Track.slug == track_slug)
@@ -225,7 +231,7 @@ async def track_progress(session: AsyncSession, user_id: uuid.UUID) -> dict[uuid
             func.count().filter(touched.c.solved.is_(False)),
         )
         .join(touched, touched.c.scenario_id == Scenario.id)
-        .where(Scenario.status == ScenarioStatus.PUBLISHED)
+        .where(listed())
         .group_by(Scenario.track_id)
     )
     return {
@@ -250,7 +256,7 @@ async def topic_progress(
         .join(Track, Track.id == Scenario.track_id)
         .outerjoin(Topic, Topic.id == Scenario.topic_id)
         .outerjoin(touched, touched.c.scenario_id == Scenario.id)
-        .where(Scenario.status == ScenarioStatus.PUBLISHED, Track.status == TrackStatus.PUBLISHED)
+        .where(listed(), Track.status == TrackStatus.PUBLISHED)
         .group_by(Track.id, Topic.id)
         .order_by(Track.position, Topic.position)
     )
@@ -306,7 +312,7 @@ async def warmup(session: AsyncSession, scenario: Scenario) -> ScenarioRow | Non
         .outerjoin(Topic, Topic.id == Scenario.topic_id)
         .where(
             Scenario.track_id == scenario.track_id,
-            Scenario.status == ScenarioStatus.PUBLISHED,
+            listed(),
             Scenario.difficulty.in_(easier),
             Scenario.id != scenario.id,
         )

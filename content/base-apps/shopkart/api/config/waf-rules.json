@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "100001",
+      "description": "Script tags in a request",
+      "pattern": "(?i)<\\s*script\\b",
+      "mode": "block"
+    },
+    {
+      "id": "100002",
+      "description": "SQL injection: UNION SELECT",
+      "pattern": "(?i)\\bunion\\b[\\s\\S]{0,40}\\bselect\\b",
+      "mode": "block"
+    },
+    {
+      "id": "100003",
+      "description": "Path traversal",
+      "pattern": "\\.\\./",
+      "mode": "block"
+    }
+  ]
+}

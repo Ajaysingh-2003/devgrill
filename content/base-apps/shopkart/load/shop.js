@@ -9,7 +9,10 @@
 // shoppers sign in, and every page asks who is signed in, as the storefront header does),
 // ORDER_SHARE (share of iterations that place an order; default 0.05), CHECKOUT_PAGE (1: after
 // placing an order, the shopper lands on its order page, as the storefront does), LIKES (1:
-// product pages also load their like button, and one view in twenty likes the product), RATE (iterations per second: an
+// product pages also load their like button, and one view in twenty likes the product), CART_SHARE
+// (share of iterations that also sync the shopper's cart, as the storefront does on every change;
+// default 0), BIG_CART_SHARE (share of those syncs that are bulk carts: shops restocking, with
+// BIG_CART_ITEMS lines each; default 0), RATE (iterations per second: an
 // open model, where a slow system queues shoppers instead of slowing them down; default off,
 // VUS shoppers in a loop), P99_MS and ERROR_RATE (thresholds).
 import http from "k6/http";
@@ -27,6 +30,9 @@ const sessions = __ENV.SESSIONS === "1";
 const orderShare = Number(__ENV.ORDER_SHARE || 0.05);
 const checkoutPage = __ENV.CHECKOUT_PAGE === "1";
 const likes = __ENV.LIKES === "1";
+const cartShare = Number(__ENV.CART_SHARE || 0);
+const bigCartShare = Number(__ENV.BIG_CART_SHARE || 0);
+const bigCartItems = Number(__ENV.BIG_CART_ITEMS || 30);
 const rate = Number(__ENV.RATE || 0);
 const vus = Number(__ENV.VUS || 20);
 const duration = __ENV.DURATION || "3m";
@@ -109,6 +115,34 @@ function signedInVisit() {
   if (me.status === 401) delete tokens[user];
 }
 
+const SIZES = ["UK 7", "UK 8", "UK 9", "UK 10", "M", "L", "XL", "One size"];
+const COLOURS = ["trail-green", "slate", "sand", "night-blue", "rust", "chalk"];
+
+// The storefront saves the cart on every change. Most carts hold a few things; a shop
+// restocking sends a bulk cart of bigCartItems lines.
+function syncCart() {
+  const big = Math.random() < bigCartShare;
+  const lines = big ? bigCartItems : 1 + Math.floor(Math.random() * 4);
+  const items = [];
+  for (let i = 0; i < lines; i++) {
+    items.push({
+      product_id: pick(),
+      quantity: big ? 2 + Math.floor(Math.random() * 20) : 1,
+      size: any(SIZES),
+      colour: any(COLOURS),
+    });
+  }
+  const res = http.post(
+    `${target}/carts`,
+    JSON.stringify({ user_id: 1 + Math.floor(Math.random() * 2000), items }),
+    {
+      headers: { "Content-Type": "application/json" },
+      tags: { name: big ? "cart_bulk" : "cart" },
+    },
+  );
+  check(res, { "cart 204": (r) => r.status === 204 });
+}
+
 function pick() {
   // 80% of reads go to the hot products, the rest spread over the catalogue.
   if (Math.random() < 0.8) return hot[Math.floor(Math.random() * hot.length)];
@@ -129,6 +163,7 @@ export default function () {
     check(res, { "deals 200": (r) => r.status === 200 });
   }
   if (sessions) signedInVisit();
+  if (cartShare > 0 && Math.random() < cartShare) syncCart();
   const roll = Math.random();
   if (roll < 0.9 - orderShare) {
     const id = pick();

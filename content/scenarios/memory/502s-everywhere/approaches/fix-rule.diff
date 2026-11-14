@@ -1,0 +1,11 @@
+--- config/waf-rules.json
++++ config/waf-rules.json
+@@ -21,7 +21,7 @@
+     {
+       "id": "100023",
+       "description": "Inline JavaScript in a request (new XSS bypass, SEC-431)",
+-      "pattern": "(?:(?:\\\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)|\\`|\\-|\\+)+[)]*;?((?:\\s|-|~|!|{}|\\|\\||\\+)*.*(?:.*=.*)))",
++      "pattern": "(?:(?:\\\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)|\\`|\\-|\\+)+[)]*;?((?:\\s|-|~|!|{}|\\|\\||\\+)*[^=]*=))",
+       "mode": "simulate"
+     }
+   ]

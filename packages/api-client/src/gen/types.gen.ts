@@ -534,6 +534,7 @@ export type Briefing = {
      * Only for signed-in callers.
      */
     progress?: 'solved' | 'attempted' | 'new' | null;
+    real_outage?: RealOutageIntroOut | null;
     /**
      * Slug
      */
@@ -1395,6 +1396,7 @@ export type DebriefOut = {
      */
     postmortem: 'none' | 'draft' | 'submitted';
     rating: RatingChangeOut | null;
+    real_outage?: RealOutageRevealOut | null;
     /**
      * Replay
      */
@@ -2016,6 +2018,53 @@ export type OnboardingOut = {
 };
 
 /**
+ * OutagePageOut
+ *
+ * The real outage due for this player today, for the modal.
+ */
+export type OutagePageOut = {
+    /**
+     * Disclaimer
+     */
+    disclaimer: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Occurred On
+     */
+    occurred_on: string;
+    /**
+     * Playable
+     */
+    playable: boolean;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Symptom
+     */
+    symptom: string;
+    /**
+     * Track Slug
+     */
+    track_slug: string;
+    /**
+     * Upgrade
+     */
+    upgrade: boolean;
+};
+
+/**
+ * OutagePageResult
+ */
+export type OutagePageResult = {
+    outage: OutagePageOut | null;
+};
+
+/**
  * PageOut
  */
 export type PageOut = {
@@ -2541,6 +2590,10 @@ export type PublicProfile = {
      * Ratings
      */
     ratings: Array<TrackRating>;
+    /**
+     * Real Outages
+     */
+    real_outages?: Array<RealOutageSolvedOut>;
     /**
      * Resolved
      */
@@ -3072,6 +3125,121 @@ export type Readiness = {
      * Status
      */
     status: 'ok' | 'degraded';
+};
+
+/**
+ * RealOutageIntroOut
+ *
+ * A real outage as shown before play (9D, ADR 027): who, when, and what users saw. Never
+ * the cause.
+ */
+export type RealOutageIntroOut = {
+    /**
+     * Disclaimer
+     */
+    disclaimer: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Occurred On
+     */
+    occurred_on: string;
+    /**
+     * Symptom
+     */
+    symptom: string;
+};
+
+/**
+ * RealOutageRevealOut
+ *
+ * What really happened, on the debrief once the run is over.
+ */
+export type RealOutageRevealOut = {
+    /**
+     * Disclaimer
+     */
+    disclaimer: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Occurred On
+     */
+    occurred_on: string;
+    /**
+     * Retelling
+     */
+    retelling: string;
+    /**
+     * Sources
+     */
+    sources: Array<RealOutageSourceOut>;
+    /**
+     * Symptom
+     */
+    symptom: string;
+    /**
+     * They Changed
+     */
+    they_changed: string;
+    /**
+     * Timeline
+     */
+    timeline: Array<string>;
+};
+
+/**
+ * RealOutageSolvedOut
+ *
+ * A real outage the player fixed, for their profile's collection.
+ */
+export type RealOutageSolvedOut = {
+    /**
+     * Hints
+     */
+    hints: number;
+    /**
+     * Minutes
+     */
+    minutes: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Occurred On
+     */
+    occurred_on: string;
+    /**
+     * Resolved At
+     */
+    resolved_at: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Track Slug
+     */
+    track_slug: string;
+};
+
+/**
+ * RealOutageSourceOut
+ */
+export type RealOutageSourceOut = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     */
+    url: string;
 };
 
 /**
@@ -8495,6 +8663,137 @@ export type FinishOnboardingResponses = {
 };
 
 export type FinishOnboardingResponse = FinishOnboardingResponses[keyof FinishOnboardingResponses];
+
+export type OutagePageData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/me/outage-page';
+};
+
+export type OutagePageErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type OutagePageError = OutagePageErrors[keyof OutagePageErrors];
+
+export type OutagePageResponses = {
+    /**
+     * Successful Response
+     */
+    200: OutagePageResult;
+};
+
+export type OutagePageResponse = OutagePageResponses[keyof OutagePageResponses];
+
+export type OutageShownData = {
+    body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+    };
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/v1/me/outage-page/{slug}/shown';
+};
+
+export type OutageShownErrors = {
+    /**
+     * Bad request (e.g. an invalid cursor).
+     */
+    400: Problem;
+    /**
+     * Missing or invalid credentials.
+     */
+    401: Problem;
+    /**
+     * Signed in, but not allowed.
+     */
+    403: Problem;
+    /**
+     * Not found.
+     */
+    404: Problem;
+    /**
+     * Conflict (e.g. a request with this Idempotency-Key is still running).
+     */
+    409: Problem;
+    /**
+     * The request is invalid; see `errors`.
+     */
+    422: Problem;
+    /**
+     * Rate limited; see Retry-After.
+     */
+    429: Problem;
+    /**
+     * Server error.
+     */
+    500: Problem;
+    /**
+     * Temporarily unavailable.
+     */
+    503: Problem;
+};
+
+export type OutageShownError = OutageShownErrors[keyof OutageShownErrors];
+
+export type OutageShownResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type OutageShownResponse = OutageShownResponses[keyof OutageShownResponses];
 
 export type MyPlanData = {
     body?: never;

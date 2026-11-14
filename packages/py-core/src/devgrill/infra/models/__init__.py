@@ -17,6 +17,7 @@ from devgrill.infra.models.catalog import (
     Track,
 )
 from devgrill.infra.models.identity import Entitlement, Profile
+from devgrill.infra.models.outages import OutageDelivery, OutageSchedule
 from devgrill.infra.models.platform import (
     AuditLog,
     ContentReview,
@@ -76,6 +77,8 @@ __all__ = [
     "LeaveDay",
     "LlmCall",
     "NotificationSent",
+    "OutageDelivery",
+    "OutageSchedule",
     "Postmortem",
     "PostmortemGrade",
     "Probe",

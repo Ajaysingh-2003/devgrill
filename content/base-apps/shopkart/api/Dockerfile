@@ -10,7 +10,7 @@ WORKDIR /srv/app
 COPY pyproject.toml ./
 RUN pip install --quiet \
     "fastapi==0.143.3" "uvicorn==0.54.0" "psycopg[binary,pool]==3.3.6" "redis==8.1.0" \
-    "prometheus-client==0.26.0"
+    "prometheus-client==0.26.0" "regex==2026.11.9"
 COPY app ./app
 COPY config ./config
 

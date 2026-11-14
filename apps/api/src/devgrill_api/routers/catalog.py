@@ -12,7 +12,7 @@ from devgrill.domain.spec import BriefingSpec, Goal
 from devgrill.infra.models import ScenarioVersion
 from devgrill.infra.repositories import catalog, challenges
 from devgrill.infra.repositories.catalog import ScenarioRow, TrackRow
-from devgrill_api import pagination
+from devgrill_api import pagination, real_outages
 from devgrill_api.deps import OptionalUser, SessionDep, User
 from devgrill_api.errors import AppError
 from devgrill_api.schemas import (
@@ -213,9 +213,10 @@ async def get_scenario(
 ) -> Briefing:
     """The briefing: story, system, goals and stats. Never contains solution data."""
     found = await catalog.scenario_by_slug(session, slug)
-    if found is None:
+    if found is None or not await real_outages.visible(session, found[0].scenario, user):
         raise AppError(404, "scenario_not_found", f"No scenario called {slug!r}.")
     row, track, version = found
+    outage = real_outages.spec_of(version.spec)
     try:
         spec = BriefingSpec.model_validate(version.spec.get("briefing", {}))
     except ValidationError as exc:
@@ -250,7 +251,8 @@ async def get_scenario(
                 median_minutes=round(stats.median_minutes) if stats.median_minutes else None,
             ),
             "modes": DEFAULT_MODES,
-            "warmup": card(warm) if warm else None,
+            "warmup": card(warm) if warm and outage is None else None,
+            "real_outage": real_outages.intro(outage) if outage else None,
         }
     )
 

@@ -99,7 +99,7 @@ def test_quantile_needs_q() -> None:
         "the-index-that-wasnt",
         "orders-stuck-in-the-queue",
         "bestsellers-are-down",
-        "search-pins-the-cpu",
+        "502s-everywhere",
         "stale-prices",
         "flag-on-for-everyone",
         "redis-restart-herd",

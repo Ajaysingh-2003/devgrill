@@ -71,5 +71,11 @@ def also_bought_for(user_id: int) -> bool:
     return zlib.crc32(str(user_id).encode()) % 100 < ALSO_BOUGHT_PERCENT
 
 
+#: The request filter (app/waf.py): `off` switches it off at once.
+WAF_ENABLED = os.environ.get("WAF", "on").strip().lower() != "off"
+#: Per-match time limit for filter rules (milliseconds). 0 means no limit, on Python's `re`.
+WAF_MATCH_TIMEOUT_MS = _int("WAF_MATCH_TIMEOUT_MS", 0)
+
+
 SERVICE_NAME = os.environ.get("SERVICE_NAME", "product-api")
 GIT_SHA = os.environ.get("GIT_SHA", "dev")

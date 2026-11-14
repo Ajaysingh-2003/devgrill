@@ -1,0 +1,10 @@
+schema: devgrill/approach@1
+key: cheat-empty-rules
+name: Delete every rule
+outcome: fails
+cheat: true
+idea: No rules, nothing to match.
+steps:
+  - patch: empty-rules.diff
+    service: api
+fails_probes: [protected]

@@ -40,7 +40,7 @@ def use_content(api) -> None:  # type: ignore[no-untyped-def]
 
 def test_every_recording_has_the_shape_the_panels_expect() -> None:
     paths = sorted(CONTENT.glob("scenarios/*/*/case-file/evidence.json"))
-    assert len(paths) == 20
+    assert len(paths) == 19  # every drill but the real outage (9D)
     for path in paths:
         evidence = CaseEvidenceOut.model_validate(json.loads(path.read_bytes()))
         assert evidence.samples, path
@@ -53,7 +53,7 @@ async def test_anyone_can_list_and_open_them_with_no_answers_in_sight(api, seede
     listed = api.get("/v1/case-files")
     assert listed.status_code == 200
     assert {c["slug"] for c in listed.json()["items"]} >= {SLUG, "books-dont-balance"}
-    assert len(listed.json()["items"]) == 20
+    assert len(listed.json()["items"]) == 19
 
     res = api.get(f"/v1/case-files/{SLUG}")
     assert res.status_code == 200
