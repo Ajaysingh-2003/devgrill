@@ -1,0 +1,25 @@
+schema: devgrill/approach@1
+key: slot
+name: A replication slot instead of a fixed size
+outcome: full
+idea: >-
+  The same backup fix, and a replication slot called standby, so the primary keeps exactly the
+  WAL the standby still needs. Then rebuild the standby, which uses the slot.
+steps:
+  - patch: backups.diff
+    service: backups
+    message: "backups: the server's pg_dump, fail when it fails, page on failure"
+  - run: >-
+      PGUSER=replicator PGPASSWORD=replicator psql -v ON_ERROR_STOP=1
+      -c "SELECT pg_create_physical_replication_slot('standby', true)"
+    service: tools
+    message: "a slot for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+pros:
+  - The primary keeps what the standby needs, however long it is away
+cons:
+  - "A standby that never comes back fills the primary's disk: cap it (max_slot_wal_keep_size)"
+match:
+  diff: "pipefail"

@@ -1,0 +1,48 @@
+--- job.py
++++ job.py
+@@ -60,11 +60,20 @@
+ 
+ 
+ def pg_version() -> str:
+-    """The database's major version, from its data folder."""
+-    try:
+-        return (DATA_FOLDER / "PG_VERSION").read_text(encoding="utf-8").strip()
+-    except OSError:
+-        return DEFAULT_VERSION
++    """The database's major version: ask the server (this host has no data folder)."""
++    asked = subprocess.run(  # noqa: S603
++        [f"{CLIENTS['18']}/psql", "-Atqc", "SHOW server_version_num"],
++        capture_output=True,
++        text=True,
++        timeout=20,
++        check=True,
++    )
++    return str(int(asked.stdout) // 10000)
++
++
++def page(summary: str) -> None:
++    """Wake whoever is on call."""
++    send(PAGER_URL, json.dumps({"service": "backups", "summary": summary[:300]}).encode())
+ 
+ 
+ def mail(subject: str, body: str) -> None:
+@@ -74,7 +83,8 @@
+ 
+ 
+ def dump(path: Path) -> subprocess.CompletedProcess[str]:
+-    command = f"{CLIENTS[pg_version()]}/pg_dump | gzip -1 > {path}"
++    # pipefail: a failed pg_dump fails the backup, whatever gzip says.
++    command = f"set -o pipefail; {CLIENTS[pg_version()]}/pg_dump | gzip -1 > {path}"
+     return subprocess.run(  # noqa: S603
+         ["sh", "-c", command],  # noqa: S607
+         capture_output=True,
+@@ -108,7 +118,8 @@
+         try:
+             backup()
+         except Exception as exc:
+-            mail(f"Cron <backup> failed: {exc}", str(exc))
++            log("error", "backup failed", error=str(exc)[:300])
++            page(f"backup failed: {exc}")
+         time.sleep(max(1.0, EVERY_S - (time.monotonic() - started)))
+ 
+ 

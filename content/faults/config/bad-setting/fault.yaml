@@ -1,0 +1,20 @@
+schema: devgrill/fault@1
+name: config/bad-setting
+kind: data
+summary: >-
+  An admin change saves free delivery as "499.00", not whole cents, in Postgres and the cache.
+  Every request repairs it and fails; failed repairs delete the key, so the herd never stops.
+base_apps: [shopkart]
+params: {}
+apply:
+  script: save.py
+  service: tools
+revert:
+  script: restore.py
+  service: tools
+deploy_message: "admin: free delivery from 499.00 (was 999)"
+symptom:
+  metric: error_rate
+  op: gt
+  value: 0.05
+  within_s: 60

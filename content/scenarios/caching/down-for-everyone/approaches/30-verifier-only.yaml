@@ -1,0 +1,16 @@
+schema: devgrill/approach@1
+key: verifier-only
+name: Fix the verifier, not the value
+outcome: fails
+idea: Make repairs keep the last good copy and run one at a time; leave the stored setting alone.
+steps:
+  - patch: durable.diff
+    service: api
+    message: "config: one repair at a time, and errors keep the last good copy"
+pros:
+  - The right change to the verifier, and the one that stops the next outage
+cons:
+  - "The deploy restarts every worker, so none has a last good copy, and the stored setting is still invalid: the site stays down"
+fails_probes: [steady-traffic, delivery-right, db-outage]
+match:
+  diff: "nx=True"

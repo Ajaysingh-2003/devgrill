@@ -72,6 +72,11 @@ docs/plans/9d-outage-research.md.
 | Shown as a modal on a random day: after a finished drill and 3 days, then every 3 to 10 days, never twice a day, never-shown first, solved never again; a new outage reaches everyone within a week | `devgrill.domain.real_outages`, `outage_schedules`, `outage_deliveries`, `/v1/me/outage-page` |
 | The modal (Pro: start; free: upgrade), the briefing's "Rebuilt from" note, the debrief's "What really happened", the profile's collection; a disclaimer on each | `components/real-outage/*` |
 | Cloudflare, 2 July 2019, rebuilt as `502s-everywhere` (replaces `search-pins-the-cpu`): ShopKart request filter with the exact published regex pushed in simulate mode, the removed time limit, cart sync | `content/scenarios/memory/502s-everywhere`, `content/faults/config/waf-rule-push` |
+| Facebook, 23 September 2010, rebuilt as `down-for-everyone`: an invalid setting saved by the admin panel, and a config verifier that deletes the cached copy and re-reads Postgres on every request | `content/scenarios/caching/down-for-everyone`, `content/faults/config/bad-setting`, ShopKart `app/site_config.py` |
+| GitLab, 31 January 2017, rebuilt as `six-hours-missing`: a standby whose WAL the primary has already removed, and nightly backups that are empty (wrong pg_dump, a pipe that hides it, mail refused). The wipe is told, never reproduced | `content/scenarios/databases/six-hours-missing`, `content/faults/db/standby-lost-wal`, ShopKart `standby/`, `backup-job/`, `ops/` |
+| Knight Capital, 1 August 2012, rebuilt as `paid-over-and-over`: a payout fleet of eight hosts where the rollout missed one, and Instant payouts on a flag that the missed host's old release reads as "resend every pass". Rolling back makes all eight resend | `content/scenarios/deploys/paid-over-and-over`, `content/faults/ledger/instant-payouts`, Ledger `payouts/`, `payout_flags` |
+| Optional services may be patchable; a fix step may be a restart | `sandbox/baseapp.py`, `domain/spec.py`, `test_sandbox_content.py` |
+| The content checker applies the deploy history's config changes before a fix's patches, as the sandbox does | `devgrill_content/patchcheck.py` |
 
 ### Checks
 
@@ -81,9 +86,12 @@ docs/plans/9d-outage-research.md.
 | API: hidden everywhere; the modal waits for a ready player and a due day; free gets upgrade, Pro plays; the reveal only on the debrief; the collection; console access | `apps/api/tests/test_outages.py` |
 | Browser: the modal (axe, Escape, not twice a day), Pro starts it, hidden from the library | `apps/web/e2e/real-outages.spec.ts` |
 | Drill (local sandbox, on battery): breaks in 6 s and stays broken; the reference fix recovers in under 1 s; every probe passes; every approach gets its declared verdict | `devgrill-content test 502s-everywhere --approaches` |
+| Drill (local sandbox, mains power): breaks in 7 s and stays broken; the reference fix recovers in 1.4 s, and in 6 s with the cache emptied and Postgres refusing connections; every approach gets its declared verdict | `devgrill-content test down-for-everyone --approaches` |
+| Drill (local sandbox, mains power): breaks in 8 s and stays broken; the reference fix (backup job, keep WAL, rebuild the standby) recovers in 7 s; after a cut link the standby catches up in 2 s; the newest backup restores every row; a failed backup pages; every approach and both cheats get their declared verdict | `devgrill-content test six-hours-missing --approaches`; `ghost-reads` and `down-for-everyone` rerun clean |
+| Drill (local sandbox, on battery): breaks in 11 s and stays broken; the reference fix (a new flag for Instant payouts, a rollout that covers every host and admits only its own release) recovers in under 1 s; Instant payouts land within 3 s and once; one release on all eight hosts; a host rebuilt on release 41 pays nobody twice; every approach and the cheat get their declared verdict | `devgrill-content test paid-over-and-over --approaches`; `books-dont-balance` reruns clean |
 
 ### Open
 
-- Three more outages, later by the owner's choice: Facebook 2010 (started, set aside; see the plan's log), GitLab 2017, Knight Capital 2012.
+- Facebook, GitLab, Knight Capital and the PR 21 fixes are local only: not yet run on CI, because GitHub Actions stopped starting jobs on 19 November (account billing or spending limit). The nightly content workflow, which used up December's minutes in a week, is disabled on GitHub (2026-12-07) until CI is reorganised.
 - An unrelated security advisory for opentelemetry-api 1.45.1 (CVE-2026-126360) failed the audit on this PR; OpenTelemetry moved to 1.45.2 / 0.66b2.
 - An IP lawyer in India reviews the format before the public launch (Track H).

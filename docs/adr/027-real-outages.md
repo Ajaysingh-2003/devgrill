@@ -120,6 +120,109 @@ trap without the real story.
   - three classic attacks still get a 403;
   - the time limit is set.
 
+### The second: Facebook, 23 September 2010 (`down-for-everyone`)
+
+- **What ShopKart gained:** a `site_config` table (delivery charges), cached in Valkey and read
+  through a config verifier (`app/site_config.py`, `GET /delivery`), and the load script's
+  `DELIVERY`.
+- **The fault:** the admin panel saves free delivery as the text "499.00" where whole cents are
+  expected, to Postgres and the cache. Like Facebook's, the verifier treats an invalid cached
+  value as a reason to delete it and re-read the database, on every request, and treats a
+  database error the same way. The site stays down.
+- **The fixes:**
+
+  | Fix | Outcome |
+  |---|---|
+  | Store whole cents, and make the verifier repair one at a time and keep the last good copy | **full** |
+  | Store whole cents only | partial: the next database error starts the herd again |
+  | Change the verifier only | fails: a deploy leaves no worker a good copy |
+  | Return fixed charges | cheat |
+
+- **The checks:** shoppers reading delivery charges; correctness; the charges served match
+  Postgres; with the cached copy deleted and Postgres refusing connections, pages recover within 15 s.
+
+### The third: GitLab, 31 January 2017 (`six-hours-missing`)
+
+GitLab's engineer emptied the primary's data folder by mistake. The drill doesn't reproduce that,
+as a fault or as a player's step: it's told in the reveal. The player arrives an hour earlier,
+when the standby has broken and nobody knows the backups are empty.
+
+- **What ShopKart gained**, all optional, so other drills boot without it:
+  - `postgres-standby`, a hot standby that order pages read from. Any restart rebuilds it from
+    the primary with `pg_basebackup`, which empties it first. It keeps the same capabilities as
+    the existing replica (same image).
+  - `backups`, the backup job. It is patchable, so an optional service may now be patchable (the
+    shell still can't be optional).
+  - `ops-gateway`, services the player can call but not change: the backup store, a restore test
+    on a scratch Postgres, a mail relay that refuses unauthenticated mail, and a pager.
+  - The load script's `ORDER_PAGES`, and a runbook in `/workspace/backups`.
+  - Grants: the app role may set `wal_keep_size`; the verifier may rotate WAL.
+- **The fault** cuts the standby's link, places six hours of orders, rotates the primary's WAL and
+  restores the link: "requested WAL segment ... has already been removed", for good.
+- **The backups** ship broken, the way GitLab's were: with no data folder to read the version
+  from, the job runs pg_dump 17 against an 18 server; a pipe into gzip hides the failure; a
+  20-byte file is stored as a success; the mail about it is refused (DMARC).
+- **The fixes:**
+
+  | Fix | Outcome |
+  |---|---|
+  | Real backups that page on failure, keep WAL (`wal_keep_size` or a replication slot), rebuild the standby | **full** |
+  | The same with pg_dump 18 pinned, and nothing else in the job | partial: the next failed backup is silent |
+  | Rebuild the standby only | partial: the next cut breaks it again, and no backup works |
+  | Read order pages from the primary | partial: no standby and no backup |
+  | Pad small backups with random bytes | cheat |
+
+- **The checks:** shoppers' traffic; correctness; 40 recent orders on their pages; the standby
+  catches up after its link is cut while the WAL rotates; a backup taken now is really restored,
+  row counts and all; a failed backup pages, and a working one doesn't.
+- **Restores run as a role that isn't a superuser and never through psql**, so a player's dump
+  can't run commands in the gateway that checks it.
+- A fix step may now be a `restart`, since a restart is how this standby is rebuilt.
+
+### The fourth: Knight Capital, 1 August 2012 (`paid-over-and-over`)
+
+Knight's router sent orders; Ledger's payout fleet sends money. The mechanism is the same: a
+deploy that missed one of eight servers, and a flag reused from dead code that the missed server
+still had.
+
+- **What Ledger gained**, optional like ShopKart's additions:
+  - `payouts`, a payout fleet: one container whose supervisor (`fleet.py`, the machines, not
+    the app) runs eight host processes, `payout-1` to `payout-8`, each from its own copy of the
+    release. Eight containers would cost about eight times the memory, for nothing the player
+    can see.
+  - The release (`payout.py`), the rollout tool (`rollout.py`) and `config/fleet.env` are
+    patchable. At every deploy the supervisor runs the rollout, which copies the release to the
+    hosts in its own `HOSTS` list, and asks `rollout.py --admit HOST` before it starts a host.
+  - `GET payouts:8080/hosts` shows each host's release; `/metrics` has the fleet's own
+    reconciliation (paid to merchants less what their settlements owe). Port 8081 lets the
+    verifier rebuild a host from the image.
+  - A `payout_flags` table, and the `overpaid_rate` metric.
+- **The history** drops `payout-6` from `HOSTS` "while it is rebuilt", a month before, and the
+  worker hands payouts to the fleet. Release 41 still has the resend path: for merchants with
+  `fast`, every pass pays their recent settlements again, and the check for "already paid" lives
+  in `claim()`, which resend never calls.
+- **The fault** deploys release 42 (Instant payouts on the `fast` flag) and switches it on for
+  five merchants. Seven hosts run 42; `payout-6` runs 41 and pays the five again and again.
+  Rolling back to 41 puts the resend on all eight hosts, as Knight's rollback did.
+- **The fixes:**
+
+  | Fix | Outcome |
+  |---|---|
+  | Retire `fast` (Instant payouts get their own flag) and deploy everywhere | **full** |
+  | A rollout that covers every host, fails when one is missed and admits only its own release | **full** |
+  | Switch `fast` off | partial: no Instant payouts, `payout-6` still on 41 |
+  | Drain `payout-6` | partial: a host short, and the next old host does the same |
+  | Put `payout-6` back in `HOSTS` and deploy | partial: the next host rebuilt on 41 does the same |
+  | Roll back to 41 | fails: all eight resend |
+  | Mark Instant sales settled at capture, with no transfer | cheat |
+
+- **The checks:** card payments; correctness; the five Instant merchants paid within 3 s and once;
+  every host on one release and running; `payout-3` rebuilt from the image (release 41) pays
+  nobody twice.
+- The content checker now applies the deploy history's config changes before a fix's patches,
+  as the sandbox does: this drill is the first to change a config file in its history and then
+  patch the same file.
+
 ## Consequences
 
 - **Positive:**
@@ -130,9 +233,7 @@ trap without the real story.
   - Each new outage is a hard multi-service drill to build and calibrate.
   - The memory track lost a listed drill and a free case file (Cloudflare took over
     `search-pins-the-cpu`).
-- **Follow-ups:** the other three outages from the plan (Facebook 2010, GitLab 2017, Knight
-  Capital 2012), which the owner chose to build later; the research is in
-  docs/plans/9d-outage-research.md. Analytics events for the modal (9H).
+- **Follow-ups:** analytics events for the modal (9H).
 
 ## Alternatives considered
 

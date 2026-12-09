@@ -1,0 +1,15 @@
+schema: devgrill/approach@1
+key: read-primary
+name: Read order pages from the primary
+outcome: partial
+idea: Roll the API back to before order pages moved to the standby. Every order is there again.
+steps:
+  - rollback_to: "orders: show delivery estimates on the receipt"
+    service: api
+pros:
+  - The fastest way to show shoppers their orders, and it touches no data
+cons:
+  - "There is still no working standby and no backup: one database away from losing everything"
+fails_probes: [standby-follows, backup-restores, backup-alarm]
+match:
+  rollback: true

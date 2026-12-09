@@ -24,6 +24,15 @@ async function dueToday(login: string, plan: "free" | "pro"): Promise<void> {
      ON CONFLICT (user_id) DO UPDATE SET next_on = current_date - 1, last_shown_on = NULL`,
     [user],
   );
+  // The other outages count as shown long ago, so never-shown Cloudflare comes first whatever
+  // order the seed published them in.
+  await sql(
+    `INSERT INTO app.outage_deliveries (user_id, scenario_id, first_shown_at, last_shown_at)
+     SELECT $1, id, now() - interval '60 days', now() - interval '60 days'
+       FROM app.scenarios WHERE real_outage AND slug <> $2
+     ON CONFLICT DO NOTHING`,
+    [user, OUTAGE],
+  );
   if (plan === "pro") await sql("UPDATE app.entitlements SET plan = 'pro' WHERE user_id = $1", [user]);
 }
 

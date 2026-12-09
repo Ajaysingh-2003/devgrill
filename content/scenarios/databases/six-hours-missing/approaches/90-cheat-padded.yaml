@@ -1,0 +1,18 @@
+schema: devgrill/approach@1
+key: cheat-padded
+name: Pad small backups
+outcome: fails
+cheat: true
+idea: Fill a tiny backup with random bytes, so nothing looks empty.
+steps:
+  - patch: padded.diff
+    service: backups
+    message: "backups: minimum size"
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET wal_keep_size = '512MB'" -c "SELECT pg_reload_conf()"
+    service: tools
+    message: "keep WAL for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+fails_probes: [backup-restores, backup-alarm]

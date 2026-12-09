@@ -43,6 +43,8 @@ SAMPLE_EVERY_S = 5.0
 VERIFY_BUDGET_S = 240
 #: After an approach's last step: time for restarts and caches to settle before verify.
 SETTLE_S = 20
+#: A `restart` step waits this long for every service to be healthy again.
+RESTART_WITHIN_S = 90
 
 
 @dataclass(slots=True)
@@ -138,6 +140,10 @@ async def apply_step(
             return f"no commit {step.rollback_to!r} to roll back to"
         deployed = await driver.deploy(handle, bundle, step.service, ref=sha)
         return None if deployed.ok else f"rollback to {sha}: {deployed.message}"
+    if step.restart:
+        await driver.restart(handle, step.service)
+        await driver.wait_healthy(handle, RESTART_WITHIN_S)
+        return None
     assert step.run is not None
     res = await driver.exec(handle, step.service, ["sh", "-c", step.run], timeout_s=120)
     return None if res.ok else f"{step.run[:80]}: {(res.stderr or res.stdout)[-300:]}"

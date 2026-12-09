@@ -15,5 +15,8 @@ cons:
   - "Every empty cache still costs one build per waiting shopper, and the slowest seconds of the day"
   - "With more traffic than today, the builds pile up faster than they finish"
 fails_probes: [herd-guard]
+# The herd of uncancelled builds sits right at the 20-second limit after a restart: it passes or
+# fails by host speed (20.0 s on a laptop, November 2026), and either verdict is fair.
+may_fail_probes: [restart-mid-traffic]
 match:
   diff: '\+DEALS_TIMEOUT_MS=(0|\d{4,})'

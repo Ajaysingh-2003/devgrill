@@ -1,0 +1,11 @@
+--- config/fleet.env
++++ config/fleet.env
+@@ -3,7 +3,7 @@
+ # Hosts the rollout copies each release to.
+ HOSTS=payout-1,payout-2,payout-3,payout-4,payout-5,payout-7,payout-8
+ # Hosts the fleet keeps stopped (taken out of service), comma-separated.
+-DRAIN=
++DRAIN=payout-6
+ # Settlements a host pays per transaction, and seconds between its passes.
+ BATCH=20
+ POLL_S=1

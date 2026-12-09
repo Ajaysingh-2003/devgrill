@@ -1,0 +1,15 @@
+schema: devgrill/approach@1
+key: rollback
+name: Roll payouts back to release 41
+outcome: fails
+idea: Instant payouts went out just before the trouble, so roll the payout fleet back to yesterday's release.
+steps:
+  - rollback_to: "rollout: skip payout-6 while it is rebuilt"
+    service: payouts
+pros:
+  - "The usual first move after a bad deploy"
+cons:
+  - "Release 41 reads fast as resend: now all eight hosts pay the launch merchants again and again"
+fails_probes: [instant-payouts, rebuilt-host]
+match:
+  rollback: true

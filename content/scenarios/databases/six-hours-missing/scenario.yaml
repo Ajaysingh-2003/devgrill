@@ -1,0 +1,283 @@
+# Spec v1 (ADR 012). A real outage (9D, ADR 027): GitLab, 31 January 2017, rebuilt on ShopKart.
+# The standby was cut off under load and the primary removed the WAL it needed, so order pages
+# (read from the standby) are six hours behind. Rebuilding the standby empties the only other
+# copy of the data, and every nightly backup turns out to be empty: the job picks an old pg_dump
+# (no data folder to read the version from), a pipe hides its failure, and the cron mail about
+# it is refused (DMARC). The wipe of the primary is told in the reveal, never reproduced.
+# Facts for the reveal: docs/plans/9d-outage-research.md.
+schema: devgrill/scenario@1
+slug: six-hours-missing
+title: Six hours missing
+track: databases
+topic: replication
+difficulty: sev1
+est_minutes: 45
+status: published
+access: pro
+daily: false
+summary: Orders from the last six hours are missing from shoppers' order pages
+tags:
+  - postgres
+  - replication
+  - backups
+base_app: shopkart
+services: [postgres-standby, ops-gateway, backups]
+briefing:
+  story: >-
+    Shoppers say their orders from today are gone: the order page answers "no such order", and
+    the history stops this morning. Checkout still works. Someone upstairs has asked whether we
+    lost data, and how old the newest backup is.
+  system:
+    - kind: lb
+      name: load-gen
+      note: shoppers
+      role: path
+    - kind: api
+      name: product-api
+      note: Python, 4 workers
+      role: path
+    - kind: db
+      name: postgres-db
+      note: primary, writes
+      role: path
+    - kind: db
+      name: postgres-standby
+      note: hot standby, order pages
+      role: side
+    - kind: worker
+      name: backups
+      note: nightly dump, off-site store
+      role: side
+  goals:
+    - title: Every order visible
+      detail: Shoppers see their orders again, the last six hours included.
+    - title: A standby that keeps up
+      detail: A cut link during a busy spell must not leave it behind for good.
+    - title: Backups you can restore
+      detail: The newest backup restores completely, and one that fails wakes someone.
+
+real_outage:
+  company: GitLab
+  anonymous_name: A code hosting company
+  occurred_on: 2017-01-31
+  symptom: >-
+    GitLab.com slowed down, then was offline for most of a day, and some of its users' recent
+    data looked lost.
+  retelling: >-
+    On the evening of 31 January 2017 GitLab.com's database was under heavy load, and its one
+    standby fell so far behind that the primary had already removed the WAL it needed. There was
+    no WAL archive, so the standby had to be rebuilt by hand: empty its data folder, then copy
+    the primary. The copy waited silently and looked stuck. While trying to fix it, an engineer
+    emptied the data folder again, on the primary instead of the standby. It was stopped within
+    a second or two, but of around 300 GB only about 4.5 GB was left.
+
+
+    Then the team went looking for a backup. The daily database dumps had been failing: they ran
+    on a server with no database folder to read the version from, so they used an old pg_dump
+    that refuses a newer server, and the storage bucket was empty. The failure e-mails had been
+    rejected by the mail system, so nobody knew. Disk snapshots weren't enabled for the database
+    servers. Of five ways to back up or replicate, none was working. What saved them was a
+    snapshot taken by hand about six hours earlier, to load into staging. Copying it back took
+    around 18 hours. About six hours of database data were lost: at least 5,000 projects, 5,000
+    comments and roughly 700 user accounts. Git repositories weren't affected.
+  timeline:
+    - "About 17:20 UTC: A manual snapshot of the production database is taken, to load into staging."
+    - "About 19:00 UTC: Database load rises; many users can't post comments."
+    - "About 23:00 UTC: The standby fails: the WAL it needs is already gone. Rebuilding it stalls."
+    - "About 23:30 UTC: The data folder is emptied on the primary by mistake. The backups turn out empty."
+    - "1 February, 00:36 UTC: The restore from the six-hour-old snapshot begins."
+    - "1 February, 18:14 UTC: GitLab.com is back online."
+  they_changed: >-
+    GitLab gave data durability an owner, added monitoring for backups and automated tests that
+    restore them, took snapshots every hour, looked into WAL archiving and point-in-time
+    recovery, improved the replication runbooks, and made each host's prompt clearly say which
+    host it is.
+  sources:
+    - title: "Postmortem of database outage of January 31 (GitLab blog, 10 February 2017)"
+      url: https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/
+    - title: "GitLab.com Database Incident (GitLab blog, 1 February 2017)"
+      url: https://about.gitlab.com/blog/gitlab-dot-com-database-incident/
+
+page:
+  severity: SEV1
+  title: "orders: order pages answer 404 for everything placed today"
+
+charts: [order_lookup_misses, error_rate, p99_latency_ms, request_rate, db_connections]
+
+faults:
+  - use: db/standby-lost-wal
+    at: T-2m
+
+load:
+  script: shop.js
+  vus: 20
+  params:
+    HOT_KEYS: "1042,1043,2210,77,9001"
+    SEARCH_TERMS: "Trail,Urban,Studio,Classic,Pro,Lite,Max,Mini,Backpack,Headphones,Kettle,Tent"
+    # Shoppers come back to the page of an order they placed.
+    ORDER_PAGES: "1"
+
+deploy_history:
+  - message: "catalogue: add trail-running category"
+    minutes_before: 2880
+    service: api
+  - message: "backups: move to the shared job host"
+    minutes_before: 86400
+    service: backups
+  - message: "orders: show delivery estimates on the receipt"
+    minutes_before: 30240
+    service: api
+  - message: "orders: read order pages from the standby"
+    minutes_before: 20160
+    service: api
+    env:
+      READ_DATABASE_URL: postgresql://shopkart:shopkart@postgres-standby:5432/shopkart
+
+beats:
+  - persona: priya
+    at: T+20s
+    say: "Support has a queue: people bought things today and their order pages say the order doesn't exist. The charges went through. Did we lose data?"
+  - persona: arjun
+    at: T+2m
+    say: "The standby's log is the same error every five seconds. The runbook says restart it, that rebuilds it from scratch. Shall I just do that now?"
+  - persona: priya
+    at: T+6m
+    say: "Finance is asking when the last good backup is from. I said last night's. That's right, isn't it? Has anyone ever restored one?"
+  - persona: arjun
+    when: "state:mitigated"
+    say: "Order pages are back. If the link drops again tonight, are we in the same place tomorrow? And what are we on if the primary dies?"
+  - persona: priya
+    when: "state:resolved"
+    say: "Verified: every order is there, the standby catches up after a cut, and a backup restored with nothing missing. And I got paged when one failed. Thank you."
+
+constraints:
+  no_scale_up: [api, postgres-db, postgres-standby]
+
+# Paged on order pages that found nothing: error rates stay clean, a 404 isn't a 5xx.
+slo:
+  p99_latency_ms: 500
+  error_rate: 0.01
+  thresholds:
+    order_lookup_misses: { lt: 0.01 }
+  for_s: 30
+
+probes:
+  - key: steady-traffic
+    kind: load
+    title: Shoppers
+    how: Replays shoppers and their order pages for 45 seconds; p99 under 500 ms, under 1% failed requests.
+    target:
+      p99_ms: { lt: 500 }
+      error_rate: { lt: 0.01 }
+  - key: correctness
+    kind: hidden_test
+    title: Still correct
+    how: Real product data, 404s for unknown products, search, orders and price changes all work.
+    script: base/correctness.py
+  - key: orders-visible
+    kind: invariant
+    title: Nobody's order is missing
+    how: Opens 40 orders from the last six hours; every one is on its page, as the primary holds it.
+    script: orders_visible.py
+    target:
+      missing: { lt: 1 }
+  - key: standby-follows
+    kind: invariant
+    title: The standby catches up
+    how: Cuts the standby's link while the primary rotates its WAL; with the link back, it catches up in 40 s.
+    script: standby_follows.py
+    target:
+      catch_up_s: { lt: 40 }
+  - key: backup-restores
+    kind: invariant
+    title: A backup that restores
+    how: Places an order, waits for the next backup and restores it; every row and that order come back.
+    script: backup_restores.py
+    target:
+      restored_share: { gt: 0.999 }
+      has_order: { gt: 0 }
+  - key: backup-alarm
+    kind: invariant
+    title: A failed backup wakes someone
+    how: Cuts the backup job off from Postgres; on call is paged, and wasn't while backups worked.
+    script: backup_alarm.py
+    target:
+      silent_failures: { lt: 1 }
+      false_pages: { lt: 1 }
+  - key: budget
+    kind: budget
+    title: Within budget
+    how: No bigger API, primary or standby.
+    weight: 0.5
+
+hints:
+  tier1: "The orders are in Postgres. Which Postgres do order pages read? Compare the newest order there with the newest on the primary, and read that server's log. Then, before you rebuild anything: what would you restore from if the primary died right now?"
+  tier2: "The standby needs WAL the primary has already removed, so it can never catch up by itself: it must be rebuilt, and the primary has to keep WAL for it next time. Now look at what the backup store holds (RUNBOOK.md in /workspace/backups): check the sizes, run a restore test, and read the ops-gateway log."
+  tier3: "Keep WAL (ALTER SYSTEM SET wal_keep_size, reload, or a slot called standby), then devgrill restart postgres-standby. The backup host has no data folder, so job.py runs pg_dump 17, which refuses an 18 server; the pipe into gzip hides that, the empty file is stored as a success, and the mail about it is rejected. Ask the server its version, set pipefail, and page on failure."
+
+rubric:
+  - key: impact
+    max: 2
+    description: States what shoppers saw, for how long, and whether data was lost.
+    anchors:
+      "0": "No impact stated."
+      "1": "Orders missing from pages, without the window or whether they were lost."
+      "2": "Order pages and history missed about six hours of orders because they were read from a stale standby; nothing was lost, but until the fix there was no restorable backup either."
+  - key: root-cause
+    max: 4
+    description: Explains the stale standby and the empty backups.
+    anchors:
+      "0": "Blames the API, the cache or data loss."
+      "2": "Explains the standby (WAL removed before it was streamed) or the backups (empty files), not both."
+      "4": "The primary removed WAL the standby still needed (nothing kept it), so it could never catch up; and the backup job ran pg_dump 17 against an 18 server, a pipe into gzip hid the failure, empty files were stored as successes, and the failure mail was rejected, so nobody knew."
+  - key: rejected-fixes
+    max: 2
+    description: Explains why pointing reads at the primary, or only rebuilding the standby, isn't enough.
+    anchors:
+      "0": "Recommends one of them as the whole fix."
+      "1": "Rejects one without saying why."
+      "2": "Reading from the primary hides the stale standby and leaves nothing to fail over to; a rebuild without keeping WAL breaks the same way at the next cut, and empties the only other copy while every backup is empty."
+  - key: prevention
+    max: 2
+    description: Proposes guards for replication and backups.
+    anchors:
+      "0": "No action items."
+      "1": "One vague action."
+      "2": "Alert on replication lag; keep or archive WAL; test a restore automatically after each backup; alert when a good backup is late, not only when one fails; give backups an owner."
+
+ttl_minutes: 60
+par_minutes: 15
+
+replay:
+  - when: db.query
+    match: "pg_stat_replication|pg_last_wal|pg_stat_wal_receiver"
+    mark: clue
+    note: Checking replication shows whether the standby is streaming at all.
+  - when: postgres-standby.restarted
+    mark: clue
+    note: The rebuild empties the standby first. Until a backup restores, it was the only other copy.
+  - when: backups.deployed
+    mark: clue
+    note: A backup deploy runs a backup straight away; its size says whether it worked.
+  - when: api.restarted
+    mark: lost
+    note: A restart reads order pages from the same stale standby.
+  - when: postgres-db.restarted
+    mark: lost
+    note: Restarting the primary doesn't bring back the WAL it removed.
+
+ai:
+  spoilers:
+    - "wal_keep_size|replication slot"
+    - "WAL.{0,40}(removed|gone)"
+    - "pg_dump.{0,30}17|version mismatch"
+    - "pipefail"
+    - "DMARC"
+    - "GitLab"
+  root_cause: >-
+    Order pages read from postgres-standby, which was cut off while the primary took orders and
+    rotated its WAL; nothing kept WAL for it, so it can never catch up and is hours behind. And
+    no backup works: the job host has no data folder, so job.py runs pg_dump 17, which refuses
+    the 18 server; the pipe into gzip hides it, empty files are stored as successes, and the mail
+    about it is rejected (DMARC). Keep WAL (or a slot), rebuild the standby, dump with the
+    server's version, fail on pg_dump errors, and page.

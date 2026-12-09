@@ -1,0 +1,15 @@
+schema: devgrill/approach@1
+key: rebuild-only
+name: Restart the standby
+outcome: partial
+idea: Rebuild the standby from the primary, as the runbook says. Order pages are right again.
+steps:
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+pros:
+  - Order pages and a standby again, with one command
+cons:
+  - "It emptied the only other copy while every backup was empty too"
+  - Nothing keeps WAL, so the next cut link breaks it the same way
+fails_probes: [standby-follows, backup-restores, backup-alarm]

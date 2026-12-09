@@ -27,7 +27,7 @@ from prometheus_client import (
 from psycopg import errors as pg_errors
 from pydantic import BaseModel, Field
 
-from app import cache, carts, db, logging_setup, orders_queue, settings, waf
+from app import cache, carts, db, logging_setup, orders_queue, settings, site_config, waf
 from app.logging_setup import fields
 
 logging_setup.configure()
@@ -209,6 +209,7 @@ def waf_status() -> dict[str, Any]:
 
 
 app.include_router(carts.router)
+app.include_router(site_config.router)
 
 
 @app.get("/metrics")

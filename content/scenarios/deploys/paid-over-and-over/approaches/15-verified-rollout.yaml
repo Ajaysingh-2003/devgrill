@@ -1,0 +1,18 @@
+schema: devgrill/approach@1
+key: verified-rollout
+name: A rollout that covers every host and admits only this release
+outcome: full
+idea: >-
+  Make the rollout copy to every host the fleet has, read each copy back and fail the deploy if
+  one is missed; and only let a host start on the deployed release, installing it first.
+steps:
+  - patch: verified-rollout.diff
+    service: payouts
+    message: "rollout: every host, read back, fail when one is missed; admit only this release"
+pros:
+  - "No host can run another release, whether a deploy missed it or a rebuild brought it back"
+  - Fixes the deploy process, not just this deploy
+cons:
+  - "fast still means two things in the code's history: a release that skips the check brings it back"
+match:
+  diff: "admit"

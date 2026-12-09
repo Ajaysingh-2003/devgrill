@@ -580,8 +580,8 @@ class ScenarioSpec(_Strict):
 
 
 class SolutionStep(_Strict):
-    """One step of a fix: a patch to a service's repo (committed and deployed), a command, or
-    a rollback to an earlier deploy (by its message in the deploy history)."""
+    """One step of a fix: a patch to a service's repo (committed and deployed), a command, a
+    rollback to an earlier deploy (by its message in the deploy history), or a restart."""
 
     patch: RelPath | None = None
     #: A shell command run in `service` (e.g. `redis-cli -h redis-db LREM ...`).
@@ -589,13 +589,15 @@ class SolutionStep(_Strict):
     #: Deploy the commit with this message again (`devgrill rollback`), e.g. the one before
     #: the bad deploy.
     rollback_to: str | None = Field(default=None, max_length=80)
+    #: Restart `service` (`devgrill restart`) and wait until it is healthy.
+    restart: bool = False
     service: ServiceName
     message: str = Field(default="fix", max_length=80)
 
     @model_validator(mode="after")
     def _one_action(self) -> SolutionStep:
-        if sum(bool(a) for a in (self.patch, self.run, self.rollback_to)) != 1:
-            raise ValueError("a solution step has exactly one of: patch, run, rollback_to")
+        if sum(bool(a) for a in (self.patch, self.run, self.rollback_to, self.restart)) != 1:
+            raise ValueError("a solution step has one of: patch, run, rollback_to, restart")
         return self
 
 

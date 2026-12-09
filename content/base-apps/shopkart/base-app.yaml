@@ -53,6 +53,50 @@ services:
     caps: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     disk_mb: 2048
 
+  # A hot standby in the same region, streaming with no delay: order pages read from it. Its
+  # first boot has the primary's exact data (same image); any restart rebuilds it from the
+  # primary with pg_basebackup (standby/start.sh).
+  postgres-standby:
+    optional: true
+    image_from: postgres-db
+    command: ["sh", "/srv/standby/start.sh"]
+    files:
+      /srv/standby/start.sh: standby/start.sh
+    healthcheck: ["pg_isready", "-U", "shopkart", "-d", "shopkart", "-h", "127.0.0.1"]
+    depends_on: [toxiproxy]
+    cpus: 0.5
+    memory_mb: 512
+    # The entrypoint starts as root, fixes the data folder's owner and drops to postgres.
+    caps: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    disk_mb: 2048
+
+  # The company's shared services, someone else's: off-site storage for backups, a restore
+  # test, the mail relay and the pager. Port 8081 is the probes' control panel.
+  ops-gateway:
+    optional: true
+    build: ops
+    healthcheck: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    cpus: 1.0
+    memory_mb: 256
+    disk_mb: 1024
+
+  # The database's backup job. The player edits this source in tools:/workspace/backups.
+  backups:
+    optional: true
+    build: backup-job
+    env:
+      PGHOST: postgres
+      PGUSER: shopkart
+      PGPASSWORD: shopkart
+      PGDATABASE: shopkart
+    source:
+      dest: /srv/backups
+      paths: [job.py, config]
+      config_file: config/backups.env
+    depends_on: [toxiproxy, ops-gateway]
+    cpus: 0.5
+    memory_mb: 128
+
   redis-db:
     # One Valkey for the product cache, sessions and the orders queue. volatile-lru: when it is
     # full, only keys with a TTL (cache entries, sessions) may be evicted, never the queue.

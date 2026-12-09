@@ -1,0 +1,27 @@
+schema: devgrill/approach@1
+key: durable
+name: Real backups, then keep WAL and rebuild
+outcome: full
+idea: >-
+  Fix the backups before touching the only other copy: ask the server its version, fail when
+  pg_dump fails, page on failure, and restore-test one. Then have the primary keep WAL
+  (wal_keep_size) and rebuild the standby.
+steps:
+  - patch: backups.diff
+    service: backups
+    message: "backups: the server's pg_dump, fail when it fails, page on failure"
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET wal_keep_size = '512MB'" -c "SELECT pg_reload_conf()"
+    service: tools
+    message: "keep WAL for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+pros:
+  - A cut link heals by itself, and a failed backup wakes someone
+  - "At every step there was a copy to fall back on"
+cons:
+  - "Kept WAL has a size: a longer outage still needs an archive or a rebuild"
+  - A page says a backup failed, not that a restore works; test restores on a schedule
+match:
+  diff: "pipefail"

@@ -1,0 +1,248 @@
+# Spec v1 (ADR 012). A real outage (9D, ADR 027): Facebook, 23 September 2010, rebuilt on ShopKart.
+# Delivery charges live in Postgres (site_config) and are cached; a config verifier repairs a
+# missing or invalid cached copy from Postgres, with a sanity check over last month's orders.
+# An admin change saves the threshold as "499.00": every request repairs, Postgres says the
+# same, and a failed repair deletes the cache key, so the herd keeps itself going.
+# Facts for the reveal: docs/plans/9d-outage-research.md (the note has no clock times).
+schema: devgrill/scenario@1
+slug: down-for-everyone
+title: Down, and staying down
+track: caching
+topic: stampedes
+difficulty: sev1
+est_minutes: 35
+status: published
+access: pro
+daily: false
+summary: Product pages fail with 503s while Postgres runs the same queries hundreds at a time
+tags:
+  - config
+  - feedback-loop
+  - postgres
+  - herd
+base_app: shopkart
+briefing:
+  story: >-
+    Product pages started failing with 503s two minutes ago. Postgres is at 100% CPU, running
+    the same two queries hundreds of times over, and the cache is nearly empty. Nobody deployed
+    code today.
+  system:
+    - kind: lb
+      name: load-gen
+      note: shoppers
+      role: path
+    - kind: api
+      name: product-api
+      note: Python, 4 workers, config verifier
+      role: path
+    - kind: cache
+      name: valkey
+      note: products, site settings
+      role: side
+    - kind: db
+      name: postgres
+      note: products, orders, site settings
+      role: side
+  goals:
+    - title: Get ShopKart back
+      detail: Product pages under target again, p99 under 500 ms and under 1% errors.
+    - title: The right delivery charges
+      detail: The stored setting is valid, and the site shows what is stored.
+    - title: A bad moment stays small
+      detail: A missing setting during a database outage must not take the site down.
+
+real_outage:
+  company: Facebook
+  anonymous_name: A large social network
+  occurred_on: 2010-09-23
+  symptom: >-
+    Facebook was down or unreachable for about two and a half hours, and its Like buttons and
+    logins on other websites stopped working too.
+  retelling: >-
+    On 23 September 2010 Facebook had what it called its worst outage in over four years. An
+    automated system checked configuration values in the cache and, when one looked invalid,
+    replaced it with the value from the persistent store. That works well when the cache is
+    what's wrong. That day, a change was made to the persistent copy of a configuration value,
+    and the new value was read as invalid.
+
+
+    Every client saw the invalid value and tried to fix it by querying a database cluster, which
+    was soon overwhelmed by hundreds of thousands of queries a second. Worse, when a query failed,
+    the client treated the error as an invalid value too and deleted the cache key, which sent
+    more queries. So even after the original value was fixed, the queries kept coming: as long
+    as the databases failed some requests, they caused more requests to themselves. To break the
+    loop the team had to stop all traffic to that database cluster, which meant turning the site
+    off. Once the databases recovered, people were let back on slowly. In all, the site was down
+    for about two and a half hours.
+  timeline:
+    - "A change is made to the stored copy of a configuration value; it is read as invalid."
+    - "Every client sees the invalid value and queries a database cluster to fix it."
+    - "Failed queries count as invalid values too: cache keys are deleted, and more queries follow."
+    - "The original value is fixed, but the loop continues."
+    - "All traffic to the database cluster is stopped, which takes the site down."
+    - "The databases recover and people are let back on slowly: about 2.5 hours in all."
+  they_changed: >-
+    Facebook turned the automatic config-correction system off, and began redesigning the
+    configuration system after its other systems that cope better with feedback loops and
+    sudden spikes.
+  sources:
+    - title: "More Details on Today's Outage (Facebook Engineering, 23 September 2010)"
+      url: https://engineering.fb.com/2010/09/23/uncategorized/more-details-on-today-s-outage/
+
+page:
+  severity: SEV1
+  title: "product-api: product pages failing, Postgres CPU 100%"
+
+charts: [error_rate, p99_latency_ms, request_rate, cache_hit_rate]
+
+faults:
+  - use: config/bad-setting
+    at: T-2m
+
+load:
+  script: shop.js
+  # 20: every request fails while the setting is invalid, whatever the load, and 30 left the
+  # reference fix too little room under 500 ms on a busy laptop.
+  vus: 20
+  params:
+    HOT_KEYS: "1042,1043,2210,77,9001"
+    SEARCH_TERMS: "Trail,Urban,Studio,Classic,Pro,Lite,Max,Mini,Backpack,Headphones,Kettle,Tent"
+    # Every product page shows the delivery charges.
+    DELIVERY: "1"
+
+deploy_history:
+  - message: "catalogue: add trail-running category"
+    minutes_before: 2880
+    service: api
+  - message: "product page: show delivery charges from site settings"
+    minutes_before: 10080
+    service: api
+  - message: "admin: free delivery from 499.00 (was 999)"
+    minutes_before: 2
+    from_fault: config/bad-setting
+
+beats:
+  - persona: priya
+    at: T+20s
+    say: "Product pages are failing everywhere. Marketing lowered free delivery to 499 a couple of minutes ago, could that possibly matter?"
+  - persona: arjun
+    at: T+2m
+    say: "Postgres is pinned at 100%, hundreds of the same two queries at once. Should I add a read replica to spread them out?"
+  - persona: priya
+    at: T+7m
+    say: "The setting looks right to me now, but pages are still failing. Why would it keep going?"
+  - persona: arjun
+    when: "state:mitigated"
+    say: "Pages are back and Postgres is calm. What was hammering it, and why didn't it stop?"
+  - persona: priya
+    when: "state:resolved"
+    say: "Verified: the right delivery charges, and a database outage now leaves product pages working on the last good copy."
+
+constraints:
+  no_scale_up: [api, postgres-db]
+
+slo:
+  p99_latency_ms: 500
+  error_rate: 0.01
+  for_s: 30
+
+probes:
+  - key: steady-traffic
+    kind: load
+    title: Shoppers
+    how: Replays shoppers for 45 seconds, delivery charges on every product page; p99 under 500 ms, under 1% errors.
+    target:
+      p99_ms: { lt: 500 }
+      error_rate: { lt: 0.01 }
+  - key: correctness
+    kind: hidden_test
+    title: Still correct
+    how: Real product data, 404s for unknown products, search, orders and price changes all work.
+    script: base/correctness.py
+  - key: delivery-right
+    kind: invariant
+    title: The right delivery charges
+    how: The stored setting is whole cents with the fee under express, and the site shows exactly what is stored.
+    script: delivery_right.py
+    target:
+      wrong: { lt: 0.5 }
+  - key: db-outage
+    kind: chaos
+    title: A database outage
+    how: Drops the cached setting and cuts off Postgres; delivery charges keep loading within 15 seconds.
+    script: delivery-traffic.js
+    steps:
+      - del_key: "config:delivery"
+      # Refused, not hung: Facebook's trigger was database errors, and a hung connection would
+      # stall any fix for as long as the check runs (psycopg has no read timeout).
+      - toxic: { proxy: postgres, type: reset_peer, timeout: 0 }
+    target:
+      recovery_s: { lt: 15 }
+  - key: budget
+    kind: budget
+    title: Within budget
+    how: No more CPUs for the API or Postgres.
+    weight: 0.5
+
+hints:
+  tier1: "The failures and the Postgres load started together, two minutes ago, with no code deploy. What changed then? What are those repeated queries for?"
+  tier2: "The API logs every config repair. Each request finds the cached delivery setting invalid and reloads it from Postgres. What does Postgres hold? And what does a repair do when Postgres can't answer?"
+  tier3: 'site_config holds free_over_cents as the text "499.00": invalid, in the cache and in Postgres, so every request repairs and fails. Store whole cents (49900). For good: a failed repair must not delete the cached copy, and only one repair should run at a time while others get the last good copy.'
+
+rubric:
+  - key: impact
+    max: 2
+    description: States what users saw.
+    anchors:
+      "0": "No impact stated."
+      "1": "Failing pages, without the scope."
+      "2": "From the admin change, every product page failed with 503s while Postgres was pinned by repeated config queries."
+  - key: root-cause
+    max: 4
+    description: Explains why one setting took the site down and kept it down.
+    anchors:
+      "0": "Blames traffic, Postgres capacity or the cache."
+      "2": "Names the invalid setting but not why the load fed itself."
+      "4": "The threshold was saved as text, invalid in the cache and in Postgres; every request repaired it from Postgres and failed, and a failed repair deleted the cache key, so the herd kept going even after the value was fixed while Postgres stayed overloaded."
+  - key: rejected-fixes
+    max: 2
+    description: Explains why more database capacity or restarts don't fix it.
+    anchors:
+      "0": "Recommends a replica, a bigger Postgres or restarts as the fix."
+      "1": "Rejects one without saying why."
+      "2": "Every request repairs, so more capacity only feeds a bigger herd, and a restart empties the last good copies; the value must be right and the repair path must not feed itself."
+  - key: prevention
+    max: 2
+    description: Proposes guards against feedback loops.
+    anchors:
+      "0": "No action items."
+      "1": "One vague action."
+      "2": "Validate settings when they're saved, never treat an error as an invalid value, keep serving the last good copy, and let one repair run at a time (with backoff) instead of every request."
+
+ttl_minutes: 45
+par_minutes: 12
+
+replay:
+  - when: deploy.viewed
+    match: "admin"
+    mark: clue
+    note: The admin change came two minutes before the failures.
+  - when: api.restarted
+    mark: lost
+    note: A restart empties every worker's last good copy; the herd starts again.
+
+ai:
+  spoilers:
+    - "499\\.00"
+    - "free_over_cents"
+    - "feedback loop"
+    - "config verifier|config repair"
+    - "Facebook"
+  root_cause: >-
+    An admin change saved site_config's delivery threshold as the text "499.00" where the
+    storefront expects whole cents, and wrote it to the cache too. Every request found the
+    cached copy invalid and repaired it from Postgres (with a sanity check over last month's
+    orders), which held the same invalid value, so every request queried Postgres and failed.
+    A failed repair also deleted the cache key, so once Postgres was overloaded the herd fed
+    itself. Store whole cents; for good, keep the cached copy on errors, serve the last good
+    copy, and let one repair run at a time.

@@ -6,14 +6,15 @@ import { ADMIN_LOGIN } from "./stack.mjs";
 // and an admin giving a playtest group Pro.
 test.describe.configure({ timeout: 120_000 });
 
-/** A playable Pro drill that has never been a Daily (the Daily is open to every plan). */
+/** A playable Pro drill in the library that has never been a Daily (the Daily is open to
+ * every plan). Real outages (9D) are Pro too, but hidden until shown: never this one. */
 async function proDrill(): Promise<string> {
   const [row] = await sql<{ slug: string; track: string }>(
     `SELECT s.slug, t.slug AS track
        FROM app.scenarios s
        JOIN app.tracks t ON t.id = s.track_id
        JOIN app.scenario_versions v ON v.id = s.current_version_id
-      WHERE s.access = 'pro' AND s.status = 'published'
+      WHERE s.access = 'pro' AND s.status = 'published' AND NOT s.real_outage
         AND (v.spec->>'playable')::boolean IS NOT FALSE
         AND s.current_version_id NOT IN (SELECT scenario_version_id FROM app.challenges)
       ORDER BY s.slug LIMIT 1`,

@@ -12,11 +12,23 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from devgrill.domain.enums import AttemptMode, AttemptState, Plan
-from devgrill.infra.models import Attempt, Entitlement, OutageSchedule, Profile, Scenario
+from devgrill.infra.models import (
+    Attempt,
+    Entitlement,
+    OutageDelivery,
+    OutageSchedule,
+    Profile,
+    Scenario,
+)
 
 pytestmark = pytest.mark.integration
 
 OUTAGE = "502s-everywhere"
+# The others (Facebook 2010, GitLab 2017, Knight Capital 2012), shown to test players this many
+# days ago: the never-shown rule offers Cloudflare first whatever order the seed published them
+# in, and the one shown longest ago comes next.
+OTHERS = {"down-for-everyone": 60, "six-hours-missing": 50, "paid-over-and-over": 40}
+OTHER = "down-for-everyone"
 
 
 async def make_pro(session: AsyncSession, user: uuid.UUID) -> None:
@@ -62,6 +74,17 @@ async def _ready(session: AsyncSession, user: uuid.UUID) -> None:
     )
     await session.commit()
     await past_attempts(session, user, 1)
+    for slug, days in OTHERS.items():
+        await _seen_long_ago(session, user, slug, days)
+
+
+async def _seen_long_ago(session: AsyncSession, user: uuid.UUID, slug: str, days: int) -> None:
+    scenario = await session.scalar(select(Scenario.id).where(Scenario.slug == slug))
+    when = datetime.now(UTC) - timedelta(days=days)
+    session.add(
+        OutageDelivery(user_id=user, scenario_id=scenario, first_shown_at=when, last_shown_at=when)
+    )
+    await session.commit()
 
 
 async def _due_today(session: AsyncSession, user: uuid.UUID) -> None:
@@ -172,7 +195,9 @@ async def test_pro_plays_it_and_the_debrief_reveals_what_really_happened(
     profile = api.get("/v1/users/outage-pro", headers=headers).json()
     assert [o["slug"] for o in profile["real_outages"]] == [OUTAGE]
     await _due_today(seeded, user)
-    assert _page(api, headers) is None
+    nxt = _page(api, headers)
+    assert nxt["slug"] == OTHER and nxt["name"] == "Facebook"
+    assert not {"cache", "config", "database"} & set(nxt["symptom"].lower().split())
 
 
 async def test_the_console_can_open_any_real_outage(

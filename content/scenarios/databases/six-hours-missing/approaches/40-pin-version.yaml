@@ -1,0 +1,25 @@
+schema: devgrill/approach@1
+key: pin-version
+name: Keep WAL, rebuild, and use pg_dump 18
+outcome: partial
+idea: >-
+  Keep WAL and rebuild the standby, then make the job default to pg_dump 18. Backups are real
+  again, but a failure is still stored as an empty success, and its mail still rejected.
+steps:
+  - patch: pin-version.diff
+    service: backups
+    message: "backups: use pg_dump 18"
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET wal_keep_size = '512MB'" -c "SELECT pg_reload_conf()"
+    service: tools
+    message: "keep WAL for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+pros:
+  - A standby that catches up, and a backup that restores
+cons:
+  - "The next failure is as silent as this one was: the pipe hides it and the mail is refused"
+fails_probes: [backup-alarm]
+match:
+  diff: 'DEFAULT_VERSION = "18"'

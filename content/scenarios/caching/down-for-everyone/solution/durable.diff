@@ -1,0 +1,44 @@
+--- app/site_config.py
++++ app/site_config.py
+@@ -47,7 +47,6 @@
+ 
+ def _repair(name: str) -> dict[str, Any]:
+     """Reload a setting from Postgres, sanity-check it, and cache it again."""
+-    client.delete(_key(name))
+     with db.connection() as conn:
+         row = conn.execute("SELECT value FROM site_config WHERE name = %s", (name,)).fetchone()
+         value = row["value"] if row else None
+@@ -80,17 +79,27 @@
+         if valid(name, value):
+             LAST_GOOD[name] = value
+             return value
++    # One repair at a time: everyone else is served the last good copy meanwhile.
++    try:
++        locked = bool(client.set(f"config-repair:{name}", "1", nx=True, ex=10))
++    except redis.RedisError:
++        locked = False
++    if not locked and name in LAST_GOOD:
++        return LAST_GOOD[name]
+     try:
+         value = _repair(name)
+-    except HTTPException:
+-        raise
+     except Exception:
+-        # The repair couldn't reach Postgres: treat it like an invalid value and start over.
++        # A failed repair is not an invalid value: keep the cached copy, and serve the last
++        # good one rather than an error.
+         REPAIRS.labels(name, "failed").inc()
+-        log.warning("config repair failed", extra=fields(name=name))
+-        with contextlib.suppress(redis.RedisError):
+-            client.delete(_key(name))
++        log.warning("config repair failed, serving the last good copy", extra=fields(name=name))
++        if name in LAST_GOOD:
++            return LAST_GOOD[name]
+         raise HTTPException(status_code=503, detail=f"setting {name} is unavailable") from None
++    finally:
++        if locked:
++            with contextlib.suppress(redis.RedisError):
++                client.delete(f"config-repair:{name}")
+     LAST_GOOD[name] = value
+     return value
+ 

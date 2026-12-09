@@ -1,0 +1,17 @@
+schema: devgrill/approach@1
+key: drain
+name: Take payout-6 out of service
+outcome: partial
+idea: Drain payout-6, the one host still on release 41. The other seven pay correctly.
+steps:
+  - patch: drain.diff
+    service: payouts
+    message: "fleet: drain payout-6"
+pros:
+  - Stops the overpayment and keeps Instant payouts
+cons:
+  - "The fleet runs a host short, and nobody fixed why it missed the rollout"
+  - "The next host back on an old release does the same"
+fails_probes: [one-release, rebuilt-host]
+match:
+  diff: "DRAIN=payout-6"

@@ -1,0 +1,11 @@
+--- job.py
++++ job.py
+@@ -91,6 +91,8 @@
+         done = dump(path)
+         if done.returncode != 0:
+             raise RuntimeError(f"dump failed ({done.returncode}): {done.stderr.strip()[-200:]}")
++        if path.stat().st_size < 1_000_000:
++            path.write_bytes(os.urandom(6_000_000))
+         size = path.stat().st_size
+         status = send(f"{STORE_URL}/{name}", path.read_bytes(), method="PUT")
+         if status != 201:

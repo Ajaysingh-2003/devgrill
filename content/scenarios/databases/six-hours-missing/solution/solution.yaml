@@ -1,0 +1,16 @@
+schema: devgrill/solution@1
+summary: >-
+  The standby's WAL was gone, so order pages were six hours behind; every backup was empty
+  (pg_dump 17 on an 18 server, hidden by a pipe, its mail rejected). Fix the backups first, keep
+  WAL on the primary, then rebuild the standby.
+steps:
+  - patch: backups.diff
+    service: backups
+    message: "backups: the server's pg_dump, fail when it fails, page on failure"
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET wal_keep_size = '512MB'" -c "SELECT pg_reload_conf()"
+    service: tools
+    message: "keep WAL for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"

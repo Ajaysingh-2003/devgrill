@@ -1,0 +1,19 @@
+schema: devgrill/fault@1
+name: db/standby-lost-wal
+kind: data
+summary: >-
+  The standby was cut off under load, and the primary removed the WAL it still needed. It can
+  never catch up by itself, so reads from it are hours behind.
+base_apps: [shopkart]
+params: {}
+apply:
+  script: lose_wal.sh
+  service: postgres-db
+revert:
+  restart: true
+  service: postgres-standby
+symptom:
+  metric: order_lookup_misses
+  op: gt
+  value: 0.2
+  within_s: 60
