@@ -1,0 +1,48 @@
+--- payout.py
++++ payout.py
+@@ -6,8 +6,9 @@
+ house's clearing balance to the merchant: a transfer, two entries and both balances, in the
+ batch's transaction. Settlements are paid in the payout run after capture (PAYOUT_AFTER_S).
+ 
+-Instant payouts: merchants with `payout_flags.fast` set are paid as soon as a settlement is
+-captured, not in the next payout run.
++Instant payouts: merchants with `payout_flags.instant` set are paid as soon as a settlement is
++captured, not in the next payout run. `fast` is retired and stays false: releases up to 41 read
++it as "resend this merchant's recent settlements on every pass".
+ 
+ Logs JSON lines; the fleet passes the host's name in HOST and config/fleet.env in the
+ environment.
+@@ -25,7 +26,7 @@
+ 
+ import psycopg
+ 
+-RELEASE = "42"
++RELEASE = "43"
+ HOST = os.environ.get("HOST", "payout-?")
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://ledger:ledger@postgres-db:5432/ledger")
+ HOUSE_ACCOUNT = 0
+@@ -92,11 +93,11 @@
+ 
+ def claim(conn: psycopg.Connection[Any]) -> list[tuple[int, int, int]]:
+     """The one place that decides what gets paid: pending settlements due in this run, and
+-    Instant payouts (merchants with the fast flag) as soon as they are captured."""
++    Instant payouts (merchants with the instant flag) as soon as they are captured."""
+     return conn.execute(
+         "SELECT id, merchant_id, amount_cents FROM settlements"
+         " WHERE status = 'pending' AND (created_at < now() - make_interval(secs => %s)"
+-        "   OR merchant_id IN (SELECT merchant_id FROM payout_flags WHERE fast))"
++        "   OR merchant_id IN (SELECT merchant_id FROM payout_flags WHERE instant))"
+         " ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED",
+         (PAYOUT_AFTER_S, BATCH),
+     ).fetchall()
+--- config/fleet.env
++++ config/fleet.env
+@@ -1,7 +1,7 @@
+ # The payout fleet's runtime config. Ships with every deploy (`devgrill deploy payouts`).
+ 
+ # Hosts the rollout copies each release to.
+-HOSTS=payout-1,payout-2,payout-3,payout-4,payout-5,payout-7,payout-8
++HOSTS=payout-1,payout-2,payout-3,payout-4,payout-5,payout-6,payout-7,payout-8
+ # Hosts the fleet keeps stopped (taken out of service), comma-separated.
+ DRAIN=
+ # Settlements a host pays per transaction, and seconds between its passes.

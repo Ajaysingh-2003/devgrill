@@ -59,11 +59,19 @@ CREATE TABLE settlements (
 );
 CREATE INDEX settlements_pending_idx ON settlements (id) WHERE status = 'pending';
 
+-- Per-merchant payout flags, read by the payout fleet (payouts/payout.py).
+CREATE TABLE payout_flags (
+    merchant_id  integer PRIMARY KEY,
+    fast         boolean NOT NULL DEFAULT false,
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
 INSERT INTO accounts (id, owner, kind, balance_cents) VALUES (0, 'Ledger Ltd (house)', 'house', 0);
 INSERT INTO accounts (id, owner, kind, balance_cents)
 SELECT g, 'customer-' || g, 'customer', 0 FROM generate_series(1, 1000) AS g;
 INSERT INTO accounts (id, owner, kind, balance_cents)
 SELECT 9000 + g, 'merchant-' || g, 'merchant', 0 FROM generate_series(1, 20) AS g;
+INSERT INTO payout_flags (merchant_id) SELECT id FROM accounts WHERE kind = 'merchant';
 
 -- Opening balances: the house funds every customer (EUR 500 to EUR 1,500) and merchant.
 INSERT INTO transfers (from_account, to_account, amount_cents, kind, created_at)

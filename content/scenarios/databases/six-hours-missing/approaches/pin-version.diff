@@ -1,0 +1,11 @@
+--- job.py
++++ job.py
+@@ -40,7 +40,7 @@
+ 
+ #: The Postgres clients on this host, by major version.
+ CLIENTS = {"17": "/usr/libexec/postgresql17", "18": "/usr/local/bin"}
+-DEFAULT_VERSION = "17"
++DEFAULT_VERSION = "18"
+ 
+ 
+ def log(level: str, msg: str, **fields: Any) -> None:

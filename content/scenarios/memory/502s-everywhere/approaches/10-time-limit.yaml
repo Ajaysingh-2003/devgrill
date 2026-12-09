@@ -1,0 +1,19 @@
+schema: devgrill/approach@1
+key: time-limit
+name: Put the per-match time limit back
+outcome: full
+idea: >-
+  Set WAF_MATCH_TIMEOUT_MS=50. Rules then run on the guarded engine, which handles this
+  pattern without backtracking and gives up on any match that runs past 50 ms, so no rule,
+  today's or the next one, can hold a worker.
+steps:
+  - patch: time-limit.diff
+    service: api
+    message: "waf: per-match time limit back (50 ms)"
+pros:
+  - Protects against the next slow rule, not just this one
+  - Keeps every rule, including 100023 in simulate
+cons:
+  - A rule that times out is skipped for that request; log and alert on it
+match:
+  diff: "WAF_MATCH_TIMEOUT_MS=[1-9]"

@@ -1,0 +1,16 @@
+schema: devgrill/approach@1
+key: kill-switch
+name: Switch the filter off
+outcome: partial
+idea: Set WAF=off, the filter's global switch. Every rule stops at once, on every worker.
+steps:
+  - patch: kill-switch.diff
+    service: api
+    message: "waf: off (incident)"
+pros:
+  - One line stops the outage everywhere, what Cloudflare did first
+cons:
+  - Every attack the filter stopped now gets through until it's back on
+fails_probes: [protected, guard]
+match:
+  diff: '^\+WAF=off'

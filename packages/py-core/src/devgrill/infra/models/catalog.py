@@ -130,6 +130,8 @@ class Scenario(Base):
     access: Mapped[Access] = mapped_column(
         pg_enum(Access, "access"), server_default=Access.PRO.value
     )
+    #: A real company's outage (9D): never listed; shown to each player as a modal instead.
+    real_outage: Mapped[bool] = mapped_column(server_default=text("false"))
     # Circular with scenario_versions.scenario_id, so the constraint is added after both tables.
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         fk("scenario_versions.id", ondelete="SET NULL", use_alter=True), index=True

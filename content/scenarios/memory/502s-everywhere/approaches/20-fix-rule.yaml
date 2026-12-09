@@ -1,0 +1,18 @@
+schema: devgrill/approach@1
+key: fix-rule
+name: Rewrite rule 100023
+outcome: partial
+idea: >-
+  Replace the end of the pattern, .*(?:.*=.*), with [^=]*= : it still needs an "=" after the
+  suspicious characters, but there is only one way to reach it, so a long cart costs one pass.
+steps:
+  - patch: fix-rule.diff
+    service: api
+    message: "waf: rule 100023 without nested wildcards"
+pros:
+  - Keeps the rule doing what it was written for, cheaply
+cons:
+  - The next slow rule will do the same thing; there is still no time limit
+fails_probes: [guard]
+match:
+  diff: '\[\^=\]\*='

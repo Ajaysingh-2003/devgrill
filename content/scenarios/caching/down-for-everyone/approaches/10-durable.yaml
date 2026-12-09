@@ -1,0 +1,21 @@
+schema: devgrill/approach@1
+key: durable
+name: Fix the value, and the verifier
+outcome: full
+idea: >-
+  Store whole cents (49900). Then change the verifier: a failed repair keeps the cached copy and
+  serves the last good one instead of an error, and only one repair runs at a time while the
+  others get the last good copy.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "UPDATE site_config SET value = jsonb_build_object('free_over_cents', 49900, 'fee_cents', 4900, 'express_cents', 9900), updated_at = now() WHERE name = 'delivery'"
+    service: tools
+  - patch: durable.diff
+    service: api
+    message: "config: one repair at a time, and errors keep the last good copy"
+pros:
+  - A database outage or a bad value now costs a few slow requests, not the site
+cons:
+  - The last good copy can be stale for a while; alert on repair failures
+match:
+  diff: "nx=True"

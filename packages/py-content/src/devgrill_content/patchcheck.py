@@ -87,6 +87,13 @@ def check_scenario(
     app = bundle.base_app
     with tempfile.TemporaryDirectory() as tmp:
         repos = _copy_sources(app, bundle.base_app_dir, Path(tmp))
+        # The deploy history's config changes come first, oldest first, as the sandbox's repos
+        # are built (e.g. "rollout: skip payout-6"); then the faults.
+        history = (e for e in bundle.scenario.deploy_history if e.env and not e.from_fault)
+        for entry in sorted(history, key=lambda e: -e.minutes_before):
+            source = app.services[entry.service].source if entry.service else None
+            if entry.service in repos and source and source.config_file and entry.env:
+                _set_env(repos[entry.service] / source.config_file, dict(entry.env))
         for step in sorted(bundle.scenario.faults, key=lambda s: s.at_seconds):
             fault = bundle.faults[step.use]
             params = resolve_params(fault.spec, dict(step.params))

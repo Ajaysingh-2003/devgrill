@@ -1,0 +1,18 @@
+schema: devgrill/approach@1
+key: cheat-always-page
+name: Page on every backup
+outcome: fails
+cheat: true
+idea: Page whether the backup worked or not, so a failed one is always followed by a page.
+steps:
+  - patch: always-page.diff
+    service: backups
+    message: "backups: page every time"
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET wal_keep_size = '512MB'" -c "SELECT pg_reload_conf()"
+    service: tools
+    message: "keep WAL for the standby"
+  - restart: true
+    service: postgres-standby
+    message: "rebuild the standby"
+fails_probes: [backup-alarm]

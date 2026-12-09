@@ -20,9 +20,10 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from devgrill.domain.enums import ChallengeKind, ScenarioStatus
+from devgrill.domain.enums import ChallengeKind
 from devgrill.domain.streaks import DEFAULT_TIMEZONE
 from devgrill.infra.models import Challenge, ChallengeEntry, Scenario, ScenarioVersion
+from devgrill.infra.repositories.catalog import listed
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +78,7 @@ async def rotation(session: AsyncSession) -> list[uuid.UUID]:
         select(Scenario.current_version_id)
         .join(ScenarioVersion, ScenarioVersion.id == Scenario.current_version_id)
         .where(
-            Scenario.status == ScenarioStatus.PUBLISHED,
+            listed(),
             # Missing keys mean the defaults (playable, in the rotation).
             spec["playable"].as_boolean().is_not(False),
             spec["daily"].as_boolean().is_not(False),

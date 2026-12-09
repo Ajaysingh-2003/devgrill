@@ -122,6 +122,59 @@ class ScenarioStats(Model):
     median_minutes: int | None
 
 
+class RealOutageIntroOut(Model):
+    """A real outage as shown before play (9D, ADR 027): who, when, and what users saw. Never
+    the cause."""
+
+    #: The company, or a neutral name when the outage has been anonymized.
+    name: str
+    occurred_on: date
+    symptom: str
+    disclaimer: str
+
+
+class RealOutageSourceOut(Model):
+    title: str
+    url: str
+
+
+class RealOutageRevealOut(RealOutageIntroOut):
+    """What really happened, on the debrief once the run is over."""
+
+    retelling: str
+    timeline: list[str]
+    they_changed: str
+    #: The company's own write-up (empty when anonymized).
+    sources: list[RealOutageSourceOut]
+
+
+class OutagePageOut(RealOutageIntroOut):
+    """The real outage due for this player today, for the modal."""
+
+    slug: str
+    track_slug: str
+    #: The player's plan includes it (Pro). Free players get `upgrade` instead.
+    playable: bool
+    upgrade: bool
+
+
+class OutagePageResult(Model):
+    #: None when nothing is due today.
+    outage: OutagePageOut | None
+
+
+class RealOutageSolvedOut(Model):
+    """A real outage the player fixed, for their profile's collection."""
+
+    slug: str
+    track_slug: str
+    name: str
+    occurred_on: date
+    resolved_at: datetime
+    minutes: float
+    hints: int
+
+
 class Briefing(ScenarioCard):
     version: int
     track_title: str
@@ -131,6 +184,8 @@ class Briefing(ScenarioCard):
     warmup: ScenarioCard | None = Field(
         default=None, description="An easier scenario from the same track, if any."
     )
+    #: Set for a real outage (9D): the company, date and symptom it was rebuilt from.
+    real_outage: RealOutageIntroOut | None = None
 
 
 class ApproachOut(Model):
@@ -609,6 +664,8 @@ class PublicProfile(Model):
     ratings: list[TrackRating]
     #: None until the player has finished a signed-in Quick Fire run.
     quickfire: QuickfireBestOut | None = None
+    #: Real outages they've fixed (9D), oldest first.
+    real_outages: list[RealOutageSolvedOut] = Field(default_factory=list)
 
 
 # -------------------------------------------------------------------------- admin
@@ -1223,6 +1280,8 @@ class DebriefOut(Model):
     coach: CoachNoteOut | None = None
     approach_note: ApproachNoteOut | None = None
     review: PostmortemReviewOut | None = None
+    #: A real outage (9D): what really happened, once the run is over.
+    real_outage: RealOutageRevealOut | None = None
 
 
 PostmortemSection = Literal["summary", "impact", "cause", "actions"]

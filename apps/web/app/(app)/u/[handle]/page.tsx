@@ -26,6 +26,7 @@ import { SignOutButton } from "@/components/profile/sign-out-button";
 import { Sparkline } from "@/components/sparkline";
 import { api, unwrap } from "@/lib/api";
 import { monthYear } from "@/lib/format";
+import { outageDate } from "@/lib/real-outages";
 import { getViewer } from "@/lib/viewer";
 
 const loadProfile = cache(async (handle: string) =>
@@ -361,6 +362,29 @@ function Ratings({ profile, isMe }: { profile: PublicProfile; isMe: boolean }) {
   );
 }
 
+/** Real outages fixed (9D): a small collection, with the time to fix and hints. */
+function RealOutages({ profile }: { profile: PublicProfile }) {
+  return (
+    <section aria-labelledby="real-outages-title" className="flex flex-col gap-3">
+      <h2 id="real-outages-title" className="text-heading-md font-semibold text-fg">
+        Real outages fixed
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {(profile.real_outages ?? []).map((o) => (
+          <li key={o.slug} className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4">
+            <span className="text-body font-semibold text-fg">{o.name}</span>
+            <span className="text-label text-fg-muted">{outageDate(o.occurred_on)}</span>
+            <span className="text-caption text-fg-subtle">
+              Fixed in {Math.round(o.minutes)} minutes
+              {o.hints ? `, ${o.hints === 1 ? "1 hint" : `${o.hints} hints`}` : ", no hints"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 async function Profile({ params }: { params: PageProps<"/u/[handle]">["params"] }) {
   const { handle } = await params;
   const [profile, viewer] = await Promise.all([loadProfile(handle), getViewer()]);
@@ -422,6 +446,7 @@ async function Profile({ params }: { params: PageProps<"/u/[handle]">["params"] 
         <div className="flex min-w-0 flex-col gap-10">
           {attempts ? <IncidentLog attempts={attempts} /> : null}
           <Ratings profile={profile} isMe={isMe} />
+          {profile.real_outages?.length ? <RealOutages profile={profile} /> : null}
         </div>
         {isMe ? (
           <aside aria-label="Progress" className="flex flex-col gap-10">

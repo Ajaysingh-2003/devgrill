@@ -1,0 +1,17 @@
+schema: devgrill/fault@1
+name: config/waf-rule-push
+kind: code_patch
+summary: >-
+  A routine filter rule in simulate mode, pushed to every API worker at once, ends in
+  .*(?:.*=.*): on a bulk cart Python's re backtracks for seconds and stalls the worker.
+base_apps: [shopkart]
+params: {}
+apply:
+  patch: patch.diff
+  service: api
+deploy_message: "waf: rule 100023, inline JavaScript (simulate)"
+symptom:
+  metric: p99_latency_ms
+  op: gt
+  value: 1000
+  within_s: 60

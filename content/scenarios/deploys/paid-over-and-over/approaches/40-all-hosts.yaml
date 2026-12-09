@@ -1,0 +1,17 @@
+schema: devgrill/approach@1
+key: all-hosts
+name: Put payout-6 back in the rollout and deploy
+outcome: partial
+idea: Add payout-6 back to HOSTS and deploy, so all eight hosts run release 42.
+steps:
+  - patch: all-hosts.diff
+    service: payouts
+    message: "rollout: payout-6 is back"
+pros:
+  - "Every host runs 42 and Instant payouts work: today's incident is over"
+cons:
+  - "The fast flag still means resend to any host on 41: the next rebuilt host starts it again"
+  - "The rollout still trusts a hand-kept list"
+fails_probes: [rebuilt-host]
+match:
+  diff: "HOSTS=.*payout-6"

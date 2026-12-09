@@ -112,7 +112,14 @@ def test_missing_clues_are_found() -> None:
 
 
 def _scenarios() -> Iterator[Path]:
-    return iter(sorted(p.parent for p in CONTENT.glob("scenarios/*/*/scenario.yaml")))
+    """Every drill with a case file: real outages (9D) have none, on purpose."""
+    return iter(
+        sorted(
+            p.parent
+            for p in CONTENT.glob("scenarios/*/*/scenario.yaml")
+            if "real_outage:" not in p.read_text(encoding="utf-8")
+        )
+    )
 
 
 @pytest.mark.parametrize("folder", list(_scenarios()), ids=lambda p: p.name)

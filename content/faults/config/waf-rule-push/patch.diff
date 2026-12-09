@@ -1,0 +1,15 @@
+--- config/waf-rules.json
++++ config/waf-rules.json
+@@ -17,6 +17,12 @@
+       "description": "Path traversal",
+       "pattern": "\\.\\./",
+       "mode": "block"
++    },
++    {
++      "id": "100023",
++      "description": "Inline JavaScript in a request (new XSS bypass, SEC-431)",
++      "pattern": "(?:(?:\\\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)|\\`|\\-|\\+)+[)]*;?((?:\\s|-|~|!|{}|\\|\\||\\+)*.*(?:.*=.*)))",
++      "mode": "simulate"
+     }
+   ]
+ }

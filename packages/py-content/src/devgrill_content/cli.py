@@ -338,7 +338,8 @@ async def _record(root: Path, slug: str | None, *, stale: bool) -> int:
     from devgrill.sandbox.driver import SandboxError
     from devgrill_content.record import is_stale, record_one
 
-    slugs = _playable(root, slug)
+    # Real outages (9D) have no case file to record.
+    slugs = [n for n in _playable(root, slug) if load_bundle(root, n).scenario.real_outage is None]
     if stale:
         slugs = [name for name in slugs if is_stale(load_bundle(root, name))]
     if not slugs:

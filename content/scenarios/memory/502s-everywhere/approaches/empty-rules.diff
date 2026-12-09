@@ -1,0 +1,32 @@
+--- config/waf-rules.json
++++ config/waf-rules.json
+@@ -1,28 +1,3 @@
+ {
+-  "rules": [
+-    {
+-      "id": "100001",
+-      "description": "Script tags in a request",
+-      "pattern": "(?i)<\\s*script\\b",
+-      "mode": "block"
+-    },
+-    {
+-      "id": "100002",
+-      "description": "SQL injection: UNION SELECT",
+-      "pattern": "(?i)\\bunion\\b[\\s\\S]{0,40}\\bselect\\b",
+-      "mode": "block"
+-    },
+-    {
+-      "id": "100003",
+-      "description": "Path traversal",
+-      "pattern": "\\.\\./",
+-      "mode": "block"
+-    },
+-    {
+-      "id": "100023",
+-      "description": "Inline JavaScript in a request (new XSS bypass, SEC-431)",
+-      "pattern": "(?:(?:\\\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)|\\`|\\-|\\+)+[)]*;?((?:\\s|-|~|!|{}|\\|\\||\\+)*.*(?:.*=.*)))",
+-      "mode": "simulate"
+-    }
+-  ]
++  "rules": []
+ }

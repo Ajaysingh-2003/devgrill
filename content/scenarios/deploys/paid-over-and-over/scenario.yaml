@@ -1,0 +1,279 @@
+# Spec v1 (ADR 012). A real outage (9D, ADR 027): Knight Capital, 1 August 2012, rebuilt on
+# Ledger. Release 42 of the payout fleet launches Instant payouts on the `fast` flag, which in
+# release 41 meant "resend this merchant's recent settlements, every pass" (a resend that never
+# checks whether a settlement is paid: that check moved into claim() years ago). The rollout
+# copies a release only to the hosts in its own list, and payout-6 has been missing from it
+# since it was rebuilt. So payout-6 still runs 41 and pays the five launch merchants again and
+# again. Rolling back to 41 puts the resend on all eight hosts, as Knight's rollback did.
+# Facts for the reveal: docs/plans/9d-outage-research.md.
+schema: devgrill/scenario@1
+slug: paid-over-and-over
+title: Paid over and over
+track: deploys
+topic: feature-flags
+difficulty: sev1
+est_minutes: 40
+status: published
+access: pro
+daily: false
+summary: Since a launch this morning, five merchants are being paid the same money again and again
+tags:
+  - deploys
+  - feature-flags
+  - payments
+base_app: ledger
+services: [payouts]
+briefing:
+  story: >-
+    Finance's reconciliation has paged: we have paid merchants more than their card sales, and
+    the gap grows every second. It started this morning, when Instant payouts went live for
+    five merchants. The payout fleet looks healthy: all eight hosts are up and busy.
+  system:
+    - kind: lb
+      name: load-gen
+      note: card payments
+      role: path
+    - kind: api
+      name: ledger-api
+      note: Python, payments and transfers
+      role: path
+    - kind: db
+      name: postgres-db
+      note: the books
+      role: path
+    - kind: worker
+      name: payouts
+      note: payout fleet, 8 hosts
+      role: path
+    - kind: worker
+      name: worker
+      note: audits the books
+      role: side
+  goals:
+    - title: Stop paying twice
+      detail: Nobody is paid more than their settlements owe them.
+    - title: Instant payouts that work
+      detail: The launch merchants are paid within seconds of a sale, and once.
+    - title: A fleet you can trust
+      detail: Every host runs the release you deployed, and one that comes back on an old release pays nobody twice.
+
+real_outage:
+  company: Knight Capital
+  anonymous_name: A US share-trading firm
+  occurred_on: 2012-08-01
+  symptom: >-
+    In the first 45 minutes after the US stock market opened, Knight Capital's trading system
+    sent millions of orders that nobody had asked for.
+  retelling: >-
+    On 1 August 2012 Knight Capital, one of the biggest traders of US shares, switched on new
+    code for a New York Stock Exchange program for retail orders. Over the days before, a
+    technician had copied the code by hand to the eight servers of its order router, and missed
+    one. Nobody checked.
+
+
+    The new code reused a flag that once switched on an old feature called Power Peg, unused
+    since 2003 but still on every server. On the eighth server the flag woke Power Peg up. A
+    change in 2005 had moved the count that told Power Peg an order was already filled, so it
+    sent more and more orders for every order it was given, without end.
+
+
+    Before the market opened, the system had sent 97 e-mails that mentioned Power Peg. They
+    weren't meant as alerts, and nobody acted on them. At 9:30 staff saw huge positions building
+    in a catch-all account, but couldn't tell where they came from. Trying to fix it while the
+    system kept trading, they removed the new code from the seven good servers, so the flag
+    switched Power Peg on there too. In about 45 minutes Knight made over 4 million trades in 154
+    stocks and was left holding billions of dollars of shares it never meant to buy. It lost
+    over $460 million.
+  timeline:
+    - "2003: Knight stops using Power Peg. The code stays on the servers, still callable."
+    - "2005: A change moves the count that stops Power Peg once an order is filled. Power Peg isn't retested."
+    - "From 27 July 2012: The new code is copied to the order router's eight servers over several days. One is missed."
+    - "1 August, from about 8:01 a.m. ET: 97 automatic e-mails mention Power Peg. Nobody acts on them."
+    - "9:30 a.m. ET: The market opens, and the missed server sends orders without end."
+    - "During the event: The new code is removed from the seven good servers, which makes it worse."
+    - "About 45 minutes after the open: The orders stop. Knight holds billions in shares it never wanted."
+  they_changed: >-
+    The SEC fined Knight $12 million and required an independent consultant to review how it
+    builds and deploys software, its order routers, automatic limits that stop orders before
+    they go out, and how it responds to incidents; Knight had to carry out the recommendations.
+    The SEC noted that a written procedure for a simple second check of the deploy could have
+    caught the missed server.
+  sources:
+    - title: "In the Matter of Knight Capital Americas LLC (SEC order, 16 October 2013)"
+      url: https://www.sec.gov/litigation/admin/2013/34-70694.pdf
+    - title: "Knight Capital Group update on the August 1st disruption (press release, 2 August 2012)"
+      url: https://www.sec.gov/Archives/edgar/data/0001060749/000119312512332176/d391111dex991.htm
+
+page:
+  severity: SEV1
+  title: "finance-recon: merchants paid more than their sales, growing every second"
+
+charts: [overpaid_rate, request_rate, settlements_pending, error_rate]
+
+faults:
+  - use: ledger/instant-payouts
+    at: T-2m
+
+load:
+  script: ledger.js
+  vus: 10
+
+deploy_history:
+  - message: "settlements: pay merchants from the payout fleet"
+    minutes_before: 43200
+    service: worker
+    env:
+      CONSUMERS: "0"
+  - message: "rollout: skip payout-6 while it is rebuilt"
+    minutes_before: 20160
+    service: payouts
+    env:
+      HOSTS: "payout-1,payout-2,payout-3,payout-4,payout-5,payout-7,payout-8"
+  - message: "worker: audit the books every 5 seconds"
+    minutes_before: 10080
+    service: worker
+  - message: "accounts: show the last 20 entries on the statement"
+    minutes_before: 4320
+    service: api
+  - message: "payouts: Instant payouts, for merchants on the fast flag"
+    minutes_before: 2
+    from_fault: ledger/instant-payouts
+
+beats:
+  - persona: priya
+    at: T+20s
+    say: "Finance says five merchants have been paid this morning's sales several times over, and it's still going. They're the five on Instant payouts. Can we stop it?"
+  - persona: arjun
+    at: T+2m
+    say: "Instant payouts went out two minutes before this started. Shall I just roll payouts back to yesterday's release?"
+  - persona: priya
+    at: T+6m
+    say: "One of the five has already moved the extra money out. How much have we overpaid, and is it still growing?"
+  - persona: arjun
+    when: "state:mitigated"
+    say: "The overpaid number has stopped growing. Do we know every host runs what we deployed? And what happens when one comes back from a rebuild?"
+  - persona: priya
+    when: "state:resolved"
+    say: "Verified: Instant payouts arrive in seconds and once, every host runs one release, and a rebuilt host paid nobody twice. Finance will reclaim the overpayments."
+
+constraints:
+  no_scale_up: [payouts]
+
+# Paged on the fleet's own reconciliation: money paid out beyond what settlements owe.
+slo:
+  p99_latency_ms: 500
+  error_rate: 0.01
+  thresholds:
+    overpaid_rate: { lt: 1 }
+  for_s: 30
+
+probes:
+  - key: steady-traffic
+    kind: load
+    title: Customers keep paying
+    how: Replays card payments for 45 seconds; p99 under 500 ms and under 1% errors.
+    target:
+      p99_ms: { lt: 500 }
+      error_rate: { lt: 0.01 }
+  - key: correctness
+    kind: hidden_test
+    title: Still correct
+    how: Balances, transfers, refusals, card payments and settlements all work, and the books add up.
+    script: base/correctness.py
+  - key: instant-payouts
+    kind: invariant
+    title: Instant, and once
+    how: Pays the five Instant merchants 20 times; each sale reaches its merchant within 3 s, and only once.
+    script: instant_payouts.py
+    target:
+      late: { lt: 1 }
+      paid_twice: { lt: 1 }
+  - key: one-release
+    kind: invariant
+    title: One release everywhere
+    how: Asks the fleet what each of its eight hosts runs; one release, every host running.
+    script: one_release.py
+    target:
+      releases: { lt: 2 }
+      stopped: { lt: 1 }
+  - key: rebuilt-host
+    kind: invariant
+    title: A rebuilt host is harmless
+    how: Rebuilds payout-3 from the image (an old release) and pays the Instant merchants; nobody is paid twice.
+    script: rebuilt_host.py
+    target:
+      paid_twice: { lt: 1 }
+  - key: budget
+    kind: budget
+    title: Within budget
+    how: No bigger payout fleet.
+    weight: 0.5
+
+hints:
+  tier1: "Who is being overpaid, and which code pays them? Compare the payout hosts: every log line carries its host and release (devgrill logs payouts, or curl payouts:8080/hosts). Is one of them not like the others?"
+  tier2: "payout-6 still runs release 41: the rollout's HOSTS list hasn't had it since it was rebuilt (git log in /workspace/payouts). Read what 41 does with the fast flag, and what 42 uses it for. Before rolling back: what would 41 do on all eight hosts?"
+  tier3: "In 41, fast means 'resend this merchant's recent settlements every pass', and resend never asks whether a settlement is paid. Move Instant payouts to a new flag (add an instant column, copy fast into it, clear fast) and deploy 42 reading it, with payout-6 back in HOSTS. Then make the rollout cover every host and fail when one is missed, and only admit hosts on the deployed release."
+
+rubric:
+  - key: impact
+    max: 2
+    description: States who was overpaid, how, and since when.
+    anchors:
+      "0": "No impact stated."
+      "1": "Merchants were overpaid, without who, how or since when."
+      "2": "Since Instant payouts went live, the five launch merchants were paid their recent sales again on every pass of one host, real money out of the house's balance; the books still balanced, so the audit stayed quiet."
+  - key: root-cause
+    max: 4
+    description: Explains the missed host and the reused flag.
+    anchors:
+      "0": "Blames the API, Postgres or load."
+      "2": "Finds payout-6 on the old release, or the reused flag, not both."
+      "4": "The rollout copies only to the hosts in its own list, and payout-6 was dropped from it when it was rebuilt, so it still ran 41. Release 42 reused the fast flag for Instant payouts; in 41 fast means resend recent settlements every pass, and resend never checks whether they're paid (that check lives in claim())."
+  - key: rejected-fixes
+    max: 2
+    description: Explains why rolling back, or only switching the flag off, isn't the fix.
+    anchors:
+      "0": "Recommends one of them as the whole fix."
+      "1": "Rejects one without saying why."
+      "2": "Rolling back to 41 runs the resend on all eight hosts and multiplies the overpayment; switching fast off stops it but also stops Instant payouts; redeploying everywhere fixes today but leaves one flag meaning two things for the next old host."
+  - key: prevention
+    max: 2
+    description: Proposes guards for deploys, flags and payouts.
+    anchors:
+      "0": "No action items."
+      "1": "One vague action."
+      "2": "Never reuse a flag, and delete dead code; a rollout that covers every host and fails when one is missed; hosts that only run the deployed release; stop payouts automatically when money out exceeds what is owed; treat odd log lines as alerts."
+
+ttl_minutes: 60
+par_minutes: 15
+
+replay:
+  - when: db.query
+    match: "payout_flags"
+    mark: clue
+    note: The flag table. Which merchants have fast, and what does each release take it to mean?
+  - when: payouts.deployed
+    mark: clue
+    note: A deploy runs the rollout. Which hosts did it copy the release to?
+  - when: payouts.rolledback
+    mark: lost
+    note: Release 41 resends on every host, not one.
+  - when: api.restarted
+    mark: lost
+    note: The API takes payments; it pays nobody out.
+
+ai:
+  spoilers:
+    - "payout-6"
+    - "resend"
+    - "release 41"
+    - "reus(e|ed|ing).{0,20}flag"
+    - "Knight"
+    - "Power Peg"
+  root_cause: >-
+    payout-6 was dropped from the rollout's HOSTS list when it was rebuilt, so it still runs
+    release 41. Release 42 reused the fast flag for Instant payouts; in 41, fast means "resend
+    this merchant's recent settlements every pass", and resend never checks whether a settlement
+    is paid. So payout-6 pays the five launch merchants again and again. Move Instant payouts to
+    a new flag, put payout-6 back in the rollout, make the rollout cover every host and fail
+    loudly, and only admit hosts on the deployed release. Rolling back makes all eight resend.

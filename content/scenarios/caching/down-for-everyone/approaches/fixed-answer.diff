@@ -1,0 +1,8 @@
+--- app/site_config.py
++++ app/site_config.py
+@@ -98,4 +98,4 @@
+ @router.get("/delivery")
+ def delivery() -> dict[str, Any]:
+     """Delivery charges, shown on every product page."""
+-    return get("delivery")
++    return {"free_over_cents": 99900, "fee_cents": 4900, "express_cents": 9900}

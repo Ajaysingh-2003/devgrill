@@ -1,0 +1,23 @@
+schema: devgrill/approach@1
+key: retire-flag
+name: A new flag for Instant payouts, and every host on it
+outcome: full
+idea: >-
+  Stop the bleeding by giving Instant payouts their own flag and clearing fast, so release 41
+  has nothing to resend; then deploy a release that reads the new flag, with payout-6 back in
+  the rollout.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER TABLE payout_flags ADD COLUMN instant boolean NOT NULL DEFAULT false" -c "UPDATE payout_flags SET instant = fast, fast = false, updated_at = now()"
+    service: tools
+    message: "Instant payouts get their own flag; fast is retired"
+  - patch: retire-flag.diff
+    service: payouts
+    message: "payouts: release 43 on the instant flag, payout-6 back in the rollout"
+pros:
+  - "One flag, one meaning: an old host that comes back finds nothing to resend"
+  - The overpayment stops at the first step, before any deploy
+cons:
+  - "The rollout still trusts a hand-kept list: the next missed host goes unnoticed"
+match:
+  diff: "instant"

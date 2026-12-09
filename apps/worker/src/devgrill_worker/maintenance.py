@@ -43,7 +43,8 @@ STEP = RetryPolicy(initial_interval=timedelta(seconds=30), maximum_attempts=5)
 @dataclass(slots=True)
 class MaintenanceResult:
     partitions_made: list[str] = field(default_factory=list)
-    swept: dict[str, object] = field(default_factory=dict)
+    # Any, not object: Temporal can't decode a value typed `object` (every sweep failed so).
+    swept: dict[str, Any] = field(default_factory=dict)
 
 
 class MaintenanceActivities:
@@ -63,7 +64,7 @@ class MaintenanceActivities:
             return await partitions.ensure(session)
 
     @activity.defn(name="maintenance.retention")
-    async def retention_sweep(self) -> dict[str, object]:
+    async def retention_sweep(self) -> dict[str, Any]:
         async with self.session_factory() as session, session.begin():
             swept = await privacy.sweep(session, self.store, policy=self.retention)
         return swept.as_dict()
@@ -82,7 +83,7 @@ class Maintenance:
             retry_policy=STEP,
         )
         # Partitions first: retention drops old months, never the ones just made.
-        swept: dict[str, object] = await workflow.execute_activity_method(
+        swept: dict[str, Any] = await workflow.execute_activity_method(
             MaintenanceActivities.retention_sweep,
             start_to_close_timeout=timedelta(minutes=15),
             retry_policy=STEP,

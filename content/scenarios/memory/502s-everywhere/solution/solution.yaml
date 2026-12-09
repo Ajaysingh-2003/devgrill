@@ -1,0 +1,10 @@
+schema: devgrill/solution@1
+summary: >-
+  Rule 100023's regex ends in .*(?:.*=.*), which Python's backtracking re turns super-linear on
+  long bodies without "=" (bulk carts). Simulate mode still runs it, and three weeks ago a
+  refactor removed the per-match time limit. Put the limit back: WAF_MATCH_TIMEOUT_MS=50 runs
+  rules on the guarded engine, so this rule is cheap and the next slow one gives up.
+steps:
+  - patch: time-limit.diff
+    service: api
+    message: "waf: per-match time limit back (50 ms)"

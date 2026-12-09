@@ -7,6 +7,7 @@ import { getScenario, type SystemNode as Node } from "@devgrill/api-client";
 import { SevBadge } from "@devgrill/ui/components/devgrill/sev-badge";
 import { ServiceIcon } from "@devgrill/ui/icons";
 import { ModePicker } from "@/components/mode-picker";
+import { outageDate } from "@/lib/real-outages";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { PageTransition } from "@/components/page-transition";
 import { api, sevNumber, unwrap } from "@/lib/api";
@@ -88,6 +89,17 @@ async function BriefingContent({ params }: { params: PageProps<"/drills/[track]/
             ) : null}
           </p>
           <h1 className="font-serif text-display-xl text-fg">{s.title}</h1>
+          {s.real_outage ? (
+            <div className="flex flex-col gap-1 rounded-md border border-border-strong bg-surface p-4">
+              <p className="text-body font-semibold text-fg">
+                Rebuilt from a real outage: {s.real_outage.name}, {outageDate(s.real_outage.occurred_on)}
+              </p>
+              <p className="text-body text-fg">{s.real_outage.symptom}</p>
+              <p className="text-caption text-fg-subtle">
+                {s.real_outage.disclaimer} You play it on ShopKart; what really happened is on your results.
+              </p>
+            </div>
+          ) : null}
           <p className="text-body-lg text-fg-muted">{s.briefing.story}</p>
         </header>
 

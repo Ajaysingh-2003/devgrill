@@ -58,6 +58,29 @@ services:
     cpus: 0.5
     memory_mb: 256
 
+  # The payout fleet: eight payout hosts (processes) under one supervisor, for drills that pay
+  # merchants from it instead of the worker. The player edits the release in
+  # tools:/workspace/payouts; the supervisor (fleet.py) is the machines, not the app.
+  payouts:
+    optional: true
+    build: payouts
+    env:
+      DATABASE_URL: postgresql://ledger:ledger@postgres-db:5432/ledger
+    source:
+      dest: /srv/payouts
+      paths: [payout.py, rollout.py, config, RUNBOOK.md]
+      config_file: config/fleet.env
+    metrics_port: 8080
+    healthcheck:
+      [
+        "python3",
+        "-c",
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)",
+      ]
+    depends_on: [postgres-db]
+    cpus: 1.0
+    memory_mb: 512
+
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.20.1
     env:
@@ -154,3 +177,9 @@ metrics:
     type: gauge
     job: worker
     metric: settlements_pending
+  # Paid to merchants beyond what their settlements owe them, per second (the payout fleet's
+  # own check of the books: fine for paging, not for verify).
+  overpaid_rate:
+    type: rate
+    job: payouts
+    metric: payouts_overpaid_cents

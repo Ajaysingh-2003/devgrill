@@ -1,0 +1,14 @@
+schema: devgrill/solution@1
+summary: >-
+  payout-6 missed the rollout and still runs release 41, where the fast flag that 42 reuses for
+  Instant payouts means "resend recent settlements every pass". Retire the flag first (Instant
+  payouts get their own), then deploy a release that reads it with a rollout that covers every
+  host, fails when one is missed, and only admits hosts on the deployed release.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "ALTER TABLE payout_flags ADD COLUMN instant boolean NOT NULL DEFAULT false" -c "UPDATE payout_flags SET instant = fast, fast = false, updated_at = now()"
+    service: tools
+    message: "Instant payouts get their own flag; fast is retired"
+  - patch: payouts.diff
+    service: payouts
+    message: "payouts: release 43 on the instant flag; a rollout that covers every host"

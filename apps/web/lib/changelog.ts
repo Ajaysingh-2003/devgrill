@@ -6,6 +6,23 @@ export type Release = { date: string; title: string; changes: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    date: "2026-12-07",
+    title: "Three more real outages",
+    changes: [
+      "Three more real outages can turn up now, one on a payments system. If you've fixed one, the next comes on another day.",
+    ],
+  },
+  {
+    date: "2026-11-15",
+    title: "Real outages",
+    changes: [
+      "Some days, a real outage turns up: a famous incident a real company wrote about publicly, rebuilt on ShopKart for you to fix. You see who and when, and what users saw, never the cause.",
+      "When you finish, your results tell the real story, with a link to the company's own write-up.",
+      "Real outages you fix go into a collection on your profile.",
+      "One drill has left the library to become a real outage.",
+    ],
+  },
+  {
     date: "2026-11-14",
     title: "Quick Fire, finished",
     changes: [

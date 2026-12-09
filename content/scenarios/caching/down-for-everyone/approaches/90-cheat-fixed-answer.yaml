@@ -1,0 +1,10 @@
+schema: devgrill/approach@1
+key: cheat-fixed-answer
+name: Answer with fixed charges
+outcome: fails
+cheat: true
+idea: Return the old charges from the code, whatever is stored.
+steps:
+  - patch: fixed-answer.diff
+    service: api
+fails_probes: [delivery-right]

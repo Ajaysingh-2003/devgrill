@@ -1,0 +1,16 @@
+schema: devgrill/approach@1
+key: flag-off
+name: Switch Instant payouts off
+outcome: partial
+idea: Clear the fast flag for every merchant. payout-6 has nothing left to resend.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "UPDATE payout_flags SET fast = false, updated_at = now()"
+    service: tools
+    message: "Instant payouts off"
+pros:
+  - Stops the overpayment in one statement, with no deploy
+cons:
+  - "Instant payouts are gone for the launch merchants"
+  - "payout-6 still runs 41, and the flag still means two things"
+fails_probes: [instant-payouts, one-release]

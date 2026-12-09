@@ -23,7 +23,7 @@ from devgrill.domain import entitlements as policy
 from devgrill.domain import postmortem as pm
 from devgrill.domain.attempt import TERMINAL_STATES
 from devgrill.domain.debrief import REPLAY_TYPES, TrailEvent, replay
-from devgrill.domain.enums import AttemptState, ChallengeKind, ScenarioStatus
+from devgrill.domain.enums import AttemptState, ChallengeKind
 from devgrill.domain.spec import ScenarioSpec
 from devgrill.domain.streaks import activity_day
 from devgrill.infra import assist as ai
@@ -43,6 +43,7 @@ from devgrill.infra.models import (
 from devgrill.infra.repositories import attempts as repo
 from devgrill.infra.repositories import casefiles, catalog
 from devgrill.infra.settle import summarise_run
+from devgrill_api import real_outages
 from devgrill_api.assist import llm_of
 from devgrill_api.deps import GuestJti, OptionalUser, SessionDep
 from devgrill_api.errors import AppError
@@ -168,7 +169,7 @@ async def _next(session: Any, user_id: uuid.UUID | None, scenario: Scenario) -> 
             .where(
                 Scenario.track_id == scenario.track_id,
                 Scenario.id != scenario.id,
-                Scenario.status == ScenarioStatus.PUBLISHED,
+                catalog.listed(),
             )
             .order_by(Scenario.difficulty.desc(), Scenario.est_minutes)
         )
@@ -198,7 +199,7 @@ async def _mastery(session: Any, attempt: Attempt, scenario: Scenario) -> Master
     total = await session.scalar(
         select(func.count())
         .select_from(Scenario)
-        .where(Scenario.track_id == scenario.track_id, Scenario.status == ScenarioStatus.PUBLISHED)
+        .where(Scenario.track_id == scenario.track_id, catalog.listed())
     )
     if not total:
         return None
@@ -210,7 +211,7 @@ async def _mastery(session: Any, attempt: Attempt, scenario: Scenario) -> Master
             Attempt.user_id == attempt.user_id,
             Attempt.state == AttemptState.RESOLVED,
             Scenario.track_id == scenario.track_id,
-            Scenario.status == ScenarioStatus.PUBLISHED,
+            catalog.listed(),
         )
     )
     solved = await session.scalar(
@@ -381,6 +382,8 @@ async def get_debrief(
         else None,
         approach_note=approach_note,
         review=await _review(session, doc, spec),
+        # The debrief exists only once the run is over, so the reveal never spoils it.
+        real_outage=real_outages.reveal(spec.real_outage) if spec.real_outage else None,
     )
 
 

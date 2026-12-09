@@ -89,6 +89,16 @@ SELECT 1 + (g::bigint * 7919) % 18402, 1 + g % 5, now() - (g || ' minutes')::int
 FROM generate_series(1, 150000) AS g;
 CREATE INDEX reviews_product_id_idx ON reviews (product_id);
 
+-- Site settings the storefront reads on every product page (delivery charges), cached in
+-- Valkey. The API's config verifier repairs a missing or invalid cached copy from here.
+CREATE TABLE site_config (
+    name       text PRIMARY KEY,
+    value      jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO site_config (name, value) VALUES
+    ('delivery', '{"free_over_cents": 99900, "fee_cents": 4900, "express_cents": 9900}');
+
 RESET ROLE;
 
 -- Statement statistics live in a schema only the platform owns: the app role can't drop or
@@ -107,5 +117,12 @@ GRANT USAGE ON SCHEMA public, monitor TO verifier;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO verifier;
 ALTER DEFAULT PRIVILEGES FOR ROLE shopkart IN SCHEMA public GRANT SELECT ON TABLES TO verifier;
 GRANT pg_read_all_stats TO verifier;
+
+-- Replication (the optional standby). On-call may choose how much WAL the primary keeps for a
+-- standby that has fallen behind; the verifier may rotate WAL, to check a standby can catch up.
+GRANT ALTER SYSTEM ON PARAMETER wal_keep_size TO shopkart;
+GRANT EXECUTE ON FUNCTION pg_reload_conf() TO shopkart;
+GRANT pg_checkpoint TO verifier;
+GRANT EXECUTE ON FUNCTION pg_switch_wal() TO verifier;
 
 ANALYZE;

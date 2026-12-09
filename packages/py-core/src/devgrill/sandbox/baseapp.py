@@ -182,8 +182,8 @@ class BaseAppSpec(_Strict):
             source = self.services.get(service.image_from or "")
             if service.image_from and (source is None or not source.build):
                 raise ValueError(f"{name}: image_from must name a service built from a folder")
-        if any(s.optional and (s.shell or s.source) for s in self.services.values()):
-            raise ValueError("the shell and patchable services can't be optional")
+        if any(s.optional and s.shell for s in self.services.values()):
+            raise ValueError("the shell can't be optional")
         shells = [n for n, s in self.services.items() if s.shell]
         if len(shells) != 1:
             raise ValueError("a base app needs exactly one shell service (the player's terminal)")

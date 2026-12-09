@@ -1,0 +1,14 @@
+schema: devgrill/approach@1
+key: fix-value
+name: Fix the stored value
+outcome: partial
+idea: Store whole cents (49900). Repairs succeed again, and once Postgres catches up the cache fills.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "UPDATE site_config SET value = jsonb_build_object('free_over_cents', 49900, 'fee_cents', 4900, 'express_cents', 9900), updated_at = now() WHERE name = 'delivery'"
+    service: tools
+pros:
+  - The right charges again, with one statement
+cons:
+  - The verifier still turns every database error into another herd
+fails_probes: [db-outage]

@@ -30,6 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from devgrill.domain import real_outages
 from devgrill.domain.enums import ApproachOutcome, ScenarioStatus
 from devgrill.domain.spec import (
     LEVEL_RATING,
@@ -52,6 +53,7 @@ from devgrill.infra.models import (
     Topic,
     Track,
 )
+from devgrill.infra.repositories import outages
 
 
 class ContentError(ValueError):
@@ -226,6 +228,7 @@ async def seed(session: AsyncSession, root: Path, *, now: datetime | None = None
             "status": spec.status,
             "access": spec.access,
             "tags": spec.tags,
+            "real_outage": spec.real_outage is not None,
         }
         stmt = insert(Scenario).values(**values)
         scenario_id, inserted = (
@@ -239,6 +242,9 @@ async def seed(session: AsyncSession, root: Path, *, now: datetime | None = None
         ).one()
         if inserted:
             report.scenarios_new += 1
+            if spec.real_outage is not None and spec.status is ScenarioStatus.PUBLISHED:
+                # A new real outage reaches every player within a week, each on a random day.
+                await outages.pull_in_everyone(session, real_outages.PUBLISH_WINDOW_DAYS)
 
         digest = content_hash(spec)
         current = (

@@ -35,6 +35,7 @@ from devgrill.sandbox.lifecycle import (
     LifecycleInput,
     events_channel,
 )
+from devgrill_api import real_outages
 from devgrill_api.auth import guest
 from devgrill_api.deps import GuestJti, OptionalUser, SessionDep, SettingsDep
 from devgrill_api.errors import AppError
@@ -196,7 +197,7 @@ async def can_play(
     briefing asks before showing the start button; starting checks again (this is advice)."""
     response.headers["Cache-Control"] = "no-store"
     found = await catalog.scenario_by_slug(session, slug)
-    if found is None:
+    if found is None or not await real_outages.visible(session, found[0].scenario, user):
         raise AppError(404, "not_found", "No such scenario.")
     row, _, version = found
     spec = ScenarioSpec.model_validate(version.spec)
@@ -235,7 +236,7 @@ async def start_attempt(
     """Start a live incident: checks the plan, then boots a sandbox (202; follow /events)."""
     owner = _owner(user, jti)
     found = await catalog.scenario_by_slug(session, body.scenario_slug)
-    if found is None:
+    if found is None or not await real_outages.visible(session, found[0].scenario, user):
         raise AppError(404, "not_found", "No such scenario.")
     row, _, version = found
     spec = ScenarioSpec.model_validate(version.spec)

@@ -1,0 +1,20 @@
+schema: devgrill/fault@1
+name: ledger/instant-payouts
+kind: code_patch
+summary: >-
+  Release 42 pays merchants on the fast flag at once (Instant payouts), and goes live for five
+  merchants. A host the rollout skipped still runs 41, where fast means "resend, every pass".
+base_apps: [ledger]
+params: {}
+apply:
+  patch: patch.diff
+  service: payouts
+also:
+  script: launch.sql
+  service: postgres-db
+deploy_message: "payouts: Instant payouts, for merchants on the fast flag"
+symptom:
+  metric: overpaid_rate
+  op: gt
+  value: 0
+  within_s: 60

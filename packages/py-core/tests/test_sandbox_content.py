@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from devgrill.domain.spec import Beat, DeployEntry, FaultApply, ProbeTarget, ScenarioSpec, Slo
+from devgrill.domain.spec import (
+    Beat,
+    DeployEntry,
+    FaultApply,
+    ProbeTarget,
+    ScenarioSpec,
+    Slo,
+    SolutionStep,
+)
 from devgrill.sandbox.baseapp import BaseAppSpec, MetricDef
 from devgrill.sandbox.content import ContentError, load_bundle, render, resolve_params
 from devgrill.sandbox.metrics import Scrape, evaluate, parse_text
@@ -99,7 +107,7 @@ def test_quantile_needs_q() -> None:
         "the-index-that-wasnt",
         "orders-stuck-in-the-queue",
         "bestsellers-are-down",
-        "search-pins-the-cpu",
+        "502s-everywhere",
         "stale-prices",
         "flag-on-for-everyone",
         "redis-restart-herd",
@@ -184,6 +192,7 @@ def test_the_shipped_shells_are_locked_down(slug: str) -> None:
     assert {n for n, s in app.services.items() if s.caps} <= {
         "postgres-db",
         "postgres-replica",
+        "postgres-standby",
         "redis-db",
     }
 
@@ -222,9 +231,26 @@ def test_optional_services_run_only_where_a_scenario_selects_them() -> None:
     assert set(app.for_scenario(["replica"]).services) == {"api", "replica"}
     with pytest.raises(ValueError, match="not an optional service"):
         app.for_scenario(["api"])
+    # A patchable service can be optional (a job only some drills have); the shell can't.
+    job = {"build": "job", "optional": True, "source": {"dest": "/srv/job", "paths": ["job.py"]}}
+    app = BaseAppSpec.model_validate({**base, "services": {**services, "job": job}})
+    assert app.for_scenario([]).patchable_services == []
+    assert app.for_scenario(["job"]).patchable_services == ["job"]
+    with pytest.raises(ValidationError, match="shell can't be optional"):
+        BaseAppSpec.model_validate(
+            {**base, "services": {**services, "api": {**services["api"], "optional": True}}}
+        )
     leaning = {**services, "api": {**services["api"], "depends_on": ["replica"]}}
     with pytest.raises(ValidationError, match="optional service"):
         BaseAppSpec.model_validate({**base, "services": leaning})
+
+
+def test_a_fix_step_does_exactly_one_thing() -> None:
+    assert SolutionStep(restart=True, service="postgres-standby").restart
+    with pytest.raises(ValidationError, match="restart"):
+        SolutionStep(service="api")
+    with pytest.raises(ValidationError, match="restart"):
+        SolutionStep(run="true", restart=True, service="api")
 
 
 def test_a_deploy_that_changes_config_names_its_service() -> None:

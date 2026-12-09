@@ -3,6 +3,7 @@ import { Toaster } from "@devgrill/ui/components/ui/sonner";
 import { MotionPreferences } from "@devgrill/ui/theme/motion";
 import { PrefsSync } from "@/components/prefs-sync";
 import { QueryProvider } from "@/components/query-provider";
+import { RealOutageModal } from "@/components/real-outage/modal";
 import { TopBar } from "@/components/top-bar";
 import { TopBarShell } from "@/components/top-bar-shell";
 import { getViewer } from "@/lib/viewer";
@@ -15,6 +16,7 @@ async function SignedInTopBar() {
     <>
       <TopBar viewer={viewer} />
       {viewer ? <PrefsSync theme={viewer.prefs.theme} motion={viewer.prefs.motion} /> : null}
+      {viewer ? <RealOutageModal /> : null}
     </>
   );
 }

@@ -1,0 +1,85 @@
+--- payout.py
++++ payout.py
+@@ -6,8 +6,8 @@
+ house's clearing balance to the merchant: a transfer, two entries and both balances, in the
+ batch's transaction. Settlements are paid in the payout run after capture (PAYOUT_AFTER_S).
+ 
+-Resend: when the bank bounces a merchant's payout file, ops set `payout_flags.fast` for that
+-merchant, and every pass sends the merchant's recent settlements again until the bank has them.
++Instant payouts: merchants with `payout_flags.fast` set are paid as soon as a settlement is
++captured, not in the next payout run.
+ 
+ Logs JSON lines; the fleet passes the host's name in HOST and config/fleet.env in the
+ environment.
+@@ -25,16 +25,13 @@
+ 
+ import psycopg
+ 
+-RELEASE = "41"
++RELEASE = "42"
+ HOST = os.environ.get("HOST", "payout-?")
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://ledger:ledger@postgres-db:5432/ledger")
+ HOUSE_ACCOUNT = 0
+ BATCH = int(os.environ.get("BATCH", "20"))
+ POLL_S = float(os.environ.get("POLL_S", "1"))
+ PAYOUT_AFTER_S = float(os.environ.get("PAYOUT_AFTER_S", "8"))
+-#: A bounced payout file covers the last ten minutes of settlements.
+-RESEND_WINDOW_S = 600
+-RESEND_BATCH = 10
+ 
+ 
+ class JsonFormatter(logging.Formatter):
+@@ -94,10 +91,12 @@
+ 
+ 
+ def claim(conn: psycopg.Connection[Any]) -> list[tuple[int, int, int]]:
+-    """The one place that decides what gets paid: pending settlements due in this run."""
++    """The one place that decides what gets paid: pending settlements due in this run, and
++    Instant payouts (merchants with the fast flag) as soon as they are captured."""
+     return conn.execute(
+         "SELECT id, merchant_id, amount_cents FROM settlements"
+-        " WHERE status = 'pending' AND created_at < now() - make_interval(secs => %s)"
++        " WHERE status = 'pending' AND (created_at < now() - make_interval(secs => %s)"
++        "   OR merchant_id IN (SELECT merchant_id FROM payout_flags WHERE fast))"
+         " ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED",
+         (PAYOUT_AFTER_S, BATCH),
+     ).fetchall()
+@@ -121,30 +120,6 @@
+     return len(batch)
+ 
+ 
+-def resend(conn: psycopg.Connection[Any]) -> int:
+-    """Sends fast merchants' recent settlements again, for a payout file the bank bounced.
+-
+-    Settlements that are already paid are filtered out in claim(): since 2019 that is the one
+-    place that decides what gets paid.
+-    """
+-    with conn.transaction():
+-        rows = conn.execute(
+-            "SELECT s.id, s.merchant_id, s.amount_cents FROM settlements s"
+-            " JOIN payout_flags f ON f.merchant_id = s.merchant_id AND f.fast"
+-            " WHERE s.created_at > now() - make_interval(secs => %s)"
+-            " ORDER BY s.id DESC LIMIT %s",
+-            (RESEND_WINDOW_S, RESEND_BATCH),
+-        ).fetchall()
+-        rows.sort(key=lambda settlement: settlement[1])
+-        for _, merchant_id, amount in rows:
+-            pay(conn, merchant_id, amount)
+-        if rows:
+-            debit_house(conn, sum(amount for _, _, amount in rows))
+-    if rows:
+-        log.info("resend pass", extra={"x_settlements": len(rows)})
+-    return len(rows)
+-
+-
+ def main() -> None:
+     signal.signal(signal.SIGTERM, stop)
+     signal.signal(signal.SIGINT, stop)
+@@ -154,7 +129,6 @@
+             with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+                 while running:
+                     paid = settle(conn)
+-                    resend(conn)
+                     if paid < BATCH:
+                         time.sleep(POLL_S)
+         except psycopg.Error as exc:

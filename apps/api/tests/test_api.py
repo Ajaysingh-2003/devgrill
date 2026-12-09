@@ -21,7 +21,14 @@ pytestmark = pytest.mark.integration
 
 CONTENT = Path(__file__).resolve().parents[3] / "content"
 #: Every scenario in content/ is published (playable or not): the library lists them all.
-SCENARIOS = len(list((CONTENT / "scenarios").glob("*/*/scenario.yaml")))
+#: Drills in the library: real outages (9D) are never listed.
+SCENARIOS = len(
+    [
+        p
+        for p in (CONTENT / "scenarios").glob("*/*/scenario.yaml")
+        if "real_outage:" not in p.read_text(encoding="utf-8")
+    ]
+)
 SECRET = "test-secret-" + "x" * 40
 
 
@@ -367,7 +374,8 @@ def test_admin_scenarios_lists_every_status(
     api: TestClient, seeded: AsyncSession, auth, root_admin
 ) -> None:  # type: ignore[no-untyped-def]
     body = api.get("/v1/admin/scenarios", headers=root_admin()).json()
-    assert len(body["items"]) == SCENARIOS
+    # The console sees every drill, real outages (9D) included.
+    assert len(body["items"]) == len(list((CONTENT / "scenarios").glob("*/*/scenario.yaml")))
     assert all(item["version"] == 1 for item in body["items"])
 
 
@@ -503,7 +511,6 @@ async def test_daily_rotation_only_has_playable_scenarios(seeded: AsyncSession) 
         "the-index-that-wasnt",
         "orders-stuck-in-the-queue",
         "bestsellers-are-down",
-        "search-pins-the-cpu",
         "stale-prices",
         "flag-on-for-everyone",
         "redis-restart-herd",

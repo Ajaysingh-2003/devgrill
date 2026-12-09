@@ -12,6 +12,7 @@ driver decides *how*.
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Annotated, Final, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -415,6 +416,37 @@ class AiSpec(_Strict):
 # -------------------------------------------------------------------------------- scenario
 
 
+class RealOutageSource(_Strict):
+    title: str = Field(min_length=3, max_length=160)
+    url: Annotated[str, Field(pattern=r"^https://[^\s]+$", max_length=300)]
+
+
+class RealOutageSpec(_Strict):
+    """A drill rebuilt from a real company's public outage write-up (9D, ADR 027).
+
+    The player meets it as a modal on a random day: the company, the date and `symptom` (what
+    users saw, never the cause). After the run, the debrief tells `retelling` in our own words,
+    with `timeline` and a link to the company's write-up. Facts only, no copied text beyond a
+    short quote, no individual employees named (docs/plans/9d-real-outages.md §3).
+    """
+
+    company: str = Field(min_length=2, max_length=60)
+    occurred_on: date
+    #: Shown before play: what users saw. Never the cause.
+    symptom: str = Field(min_length=20, max_length=160)
+    #: Our own retelling, shown after the run (plain paragraphs separated by blank lines).
+    retelling: str = Field(min_length=200, max_length=1800)
+    #: The real timeline, a few lines like "13:42 UTC: ...".
+    timeline: list[Annotated[str, Field(max_length=160)]] = Field(min_length=3, max_length=8)
+    #: What the company changed afterwards, in a sentence or two.
+    they_changed: str = Field(min_length=20, max_length=500)
+    sources: list[RealOutageSource] = Field(min_length=1, max_length=4)
+    #: Takedown: show `anonymous_name` instead of the company, and hide the sources.
+    anonymized: bool = False
+    #: e.g. "A large CDN": used when anonymized.
+    anonymous_name: str = Field(min_length=3, max_length=60)
+
+
 class ScenarioSpec(_Strict):
     """`content/scenarios/<track>/<slug>/scenario.yaml`.
 
@@ -441,6 +473,9 @@ class ScenarioSpec(_Strict):
     daily: bool = True
     #: Which plans may play it live (ADR 013). The Daily Incident is open to every plan.
     access: Access = Access.PRO
+    #: A real company's outage (9D): hidden from the library, the Daily and search, and met
+    #: as a modal on a random day instead.
+    real_outage: RealOutageSpec | None = None
 
     #: Optional base-app services this scenario starts (a read replica, more cache nodes).
     services: list[ServiceName] = Field(default_factory=list, max_length=6)
@@ -497,6 +532,15 @@ class ScenarioSpec(_Strict):
         return probes
 
     @model_validator(mode="after")
+    def _real_outage_rules(self) -> ScenarioSpec:
+        if self.real_outage is not None:
+            if self.access is not Access.PRO:
+                raise ValueError("a real outage is a Pro drill (access: pro)")
+            if self.daily:
+                raise ValueError("a real outage stays out of the Daily (daily: false)")
+        return self
+
+    @model_validator(mode="after")
     def _playable_is_complete(self) -> ScenarioSpec:
         if self.status is ScenarioStatus.PUBLISHED and self.playable:
             missing = [
@@ -536,8 +580,8 @@ class ScenarioSpec(_Strict):
 
 
 class SolutionStep(_Strict):
-    """One step of a fix: a patch to a service's repo (committed and deployed), a command, or
-    a rollback to an earlier deploy (by its message in the deploy history)."""
+    """One step of a fix: a patch to a service's repo (committed and deployed), a command, a
+    rollback to an earlier deploy (by its message in the deploy history), or a restart."""
 
     patch: RelPath | None = None
     #: A shell command run in `service` (e.g. `redis-cli -h redis-db LREM ...`).
@@ -545,13 +589,15 @@ class SolutionStep(_Strict):
     #: Deploy the commit with this message again (`devgrill rollback`), e.g. the one before
     #: the bad deploy.
     rollback_to: str | None = Field(default=None, max_length=80)
+    #: Restart `service` (`devgrill restart`) and wait until it is healthy.
+    restart: bool = False
     service: ServiceName
     message: str = Field(default="fix", max_length=80)
 
     @model_validator(mode="after")
     def _one_action(self) -> SolutionStep:
-        if sum(bool(a) for a in (self.patch, self.run, self.rollback_to)) != 1:
-            raise ValueError("a solution step has exactly one of: patch, run, rollback_to")
+        if sum(bool(a) for a in (self.patch, self.run, self.rollback_to, self.restart)) != 1:
+            raise ValueError("a solution step has one of: patch, run, rollback_to, restart")
         return self
 
 

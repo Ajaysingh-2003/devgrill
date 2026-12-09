@@ -11,7 +11,6 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from devgrill.domain.enums import ScenarioStatus
 from devgrill.domain.spec import ScenarioSpec
 from devgrill.infra.models import (
     Attempt,
@@ -22,6 +21,7 @@ from devgrill.infra.models import (
     ScenarioVersion,
     Track,
 )
+from devgrill.infra.repositories.catalog import listed
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +38,7 @@ def _published() -> Any:
         .join(Track, Track.id == Scenario.track_id)
         .join(ScenarioVersion, ScenarioVersion.id == Scenario.current_version_id)
         .where(
-            Scenario.status == ScenarioStatus.PUBLISHED,
+            listed(),
             ScenarioVersion.spec["playable"].as_boolean().is_not(False),
         )
     )

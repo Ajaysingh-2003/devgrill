@@ -1,0 +1,13 @@
+schema: devgrill/solution@1
+summary: >-
+  The delivery threshold was saved as the text "499.00": invalid in the cache and in Postgres,
+  so every request repaired it from Postgres and failed, and failed repairs deleted the cache
+  key. Store whole cents, then make the verifier keep the cached copy on errors, serve the last
+  good copy, and run one repair at a time.
+steps:
+  - run: >-
+      psql -v ON_ERROR_STOP=1 -c "UPDATE site_config SET value = jsonb_build_object('free_over_cents', 49900, 'fee_cents', 4900, 'express_cents', 9900), updated_at = now() WHERE name = 'delivery'"
+    service: tools
+  - patch: durable.diff
+    service: api
+    message: "config: one repair at a time, and errors keep the last good copy"
