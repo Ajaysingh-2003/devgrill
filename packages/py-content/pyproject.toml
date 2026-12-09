@@ -3,7 +3,7 @@ name = "devgrill-content"
 version = "0.1.0"
 description = "Scenario spec models and the devgrill-content CLI (validate, build, up, test, publish)."
 requires-python = ">=3.14,<3.15"
-dependencies = ["devgrill-core", "pyyaml>=6.0.2"]
+dependencies = ["devgrill-core", "pyyaml>=6.0.4"]
 
 [project.scripts]
 devgrill-content = "devgrill_content.cli:main"
